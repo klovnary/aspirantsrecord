@@ -3,7 +3,9 @@
 Only talks to GitHub (api.github.com and its download host). Never to GGG.
 
 How it works:
-- On start (and every 6 hours) it asks GitHub for the latest release.
+- On start, then every 5 minutes, it asks GitHub for the latest release, so the Update
+  button appears while the app is open. Repeat checks send the last ETag; GitHub answers
+  "not modified" for those, which keeps well under its hourly limit.
 - If its version is newer than ours, the tracker shows an "Update" button.
 - Clicking it downloads the new .exe next to this one, checks its size and SHA-256,
   then a tiny .bat waits for this app to close, swaps the files and starts the new one.
@@ -20,6 +22,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 import webbrowser
 from pathlib import Path
@@ -29,7 +32,7 @@ from . import __version__
 REPO = "klovnary/aspirantsrecord"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 ASSET = "AspirantsRecord.exe"
-EVERY = 6 * 60 * 60
+EVERY = 5 * 60
 
 
 def version_tuple(v: str) -> tuple[int, ...]:
@@ -45,6 +48,7 @@ class Updater:
         self.page = f"https://github.com/{REPO}/releases/latest"
         self.error = ""
         self._asset: dict | None = None
+        self._etag = ""
 
     # ------------------------------------------------------------ checking
     def start(self) -> None:
@@ -59,10 +63,15 @@ class Updater:
         if self.status == "downloading":
             return
         try:
-            req = urllib.request.Request(API, headers={"Accept": "application/vnd.github+json",
-                                                       "User-Agent": f"AspirantsRecord/{__version__}"})
+            headers = {"Accept": "application/vnd.github+json", "User-Agent": f"AspirantsRecord/{__version__}"}
+            if self._etag:
+                headers["If-None-Match"] = self._etag
+            req = urllib.request.Request(API, headers=headers)
             with urllib.request.urlopen(req, timeout=15) as r:
                 rel = json.load(r)
+                self._etag = r.headers.get("ETag", "") if hasattr(r, "headers") else ""
+        except urllib.error.HTTPError as e:
+            return                      # 304 = nothing new; anything else: try again later
         except Exception:
             return                      # offline or no release yet: try again later, quietly
         tag = rel.get("tag_name", "")

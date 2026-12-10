@@ -17,7 +17,7 @@ Not affiliated with or endorsed by Grinding Gear Games.
 
 ## Download
 
-Grab `AspirantsRecord.exe` from the [latest release](https://github.com/klovnary/aspirantsrecord/releases/latest) and run it. It checks this repo for new versions and shows an **Update** button in the tracker when one is out.
+Grab `AspirantsRecord.exe` from the [latest release](https://github.com/klovnary/aspirantsrecord/releases/latest) and run it. It checks this repo for new versions every few minutes and shows an **Update** button when one is out; one click installs it and restarts the app.
 
 Windows may say "Windows protected your PC" because the app isn't signed yet. Click **More info → Run anyway**. The first start reads your whole log once (10–30 seconds).
 
@@ -88,4 +88,4 @@ The app doesn't ship any game art. To get key art behind the launcher, save an i
 
 ## Releasing (maintainers)
 
-Bump `__version__` in `aspirant/__init__.py` and push to main. GitHub Actions runs the tests, builds the .exe and publishes it as release `v<version>`. Installed copies see it on their next start (or within 6 hours) and show an **Update** button. Pushes that keep the same version only build; they don't release.
+Bump `__version__` in `aspirant/__init__.py` and push to main. GitHub Actions runs the tests, builds the .exe and publishes it as release `v<version>`. Open copies see it within 5 minutes and show an **Update** button. Pushes that keep the same version only build; they don't release.
