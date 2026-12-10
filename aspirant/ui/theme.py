@@ -15,14 +15,17 @@ CSS = r"""
 html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; scrollbar-width: none; }
 ::-webkit-scrollbar { display: none; }
 .nicegui-content { padding: 0 !important; height: 100vh; }
-.ar { height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text);
+/* The tracker is designed at 360px wide and zoomed as one piece to fit the window (--z is set
+   by a small script), so shrinking the window shrinks everything evenly instead of clipping. */
+.ar { zoom: var(--z, 1); height: calc(100vh / var(--z, 1)); display: flex; flex-direction: column; background: var(--bg); color: var(--text);
       font-family: 'DejaVu Sans', 'Segoe UI', Verdana, sans-serif; font-size: 13.5px; user-select: none; }
 .ar a { color: inherit; text-decoration: none; }
 .cin { font-family: 'Cinzel', serif; }
 .gold { background: linear-gradient(180deg, #fff4da, #ecd29a 48%, #b98a45); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .bar { height: 36px; flex-shrink: 0; display: flex; align-items: center; gap: 5px; padding: 0 7px;
        border-bottom: 1px solid var(--bronze); background: linear-gradient(180deg, #17110b, #0e0b08); }
-.bar .title { font-family: 'Cinzel', serif; font-weight: 700; font-size: 14px; white-space: nowrap; }
+.bar .title { font-family: 'Cinzel', serif; font-weight: 700; font-size: 14px; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bar .btn { flex-shrink: 0; }
 .btn { height: 24px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
        padding: 0 9px; border: 1px solid var(--line); background: #15110c; color: #c8baa0; font-size: 12.5px;
        white-space: nowrap; cursor: pointer; }
@@ -32,7 +35,8 @@ html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; s
 .hero { position: relative; flex-shrink: 0; padding: 10px 13px 9px; border-bottom: 1px solid var(--bronze);
         background: radial-gradient(ellipse at 85% 0%, rgba(217,163,90,.10), transparent 60%), linear-gradient(90deg, #0c0a08, #1c140c); }
 .hero .label { font-family: 'Cinzel', serif; font-size: 12px; letter-spacing: 1.6px; color: var(--live); }
-.hero .flav { font-family: 'Cormorant', serif; font-style: italic; font-size: 17px; color: #e2d6be; white-space: nowrap;
+.hero .label { white-space: nowrap; flex-shrink: 0; }
+.hero .flav { font-family: 'Cormorant', serif; font-style: italic; font-size: 17px; color: #e2d6be; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis;
               text-shadow: 0 1px 3px #000; }
 .hero .big { font-family: 'Cinzel', serif; font-weight: 700; font-size: 40px; line-height: 1.12; letter-spacing: 1px; }
 .hero .sub { display: flex; justify-content: space-between; gap: 8px; color: var(--grey); font-size: 13px; white-space: nowrap; }
@@ -48,7 +52,10 @@ html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; s
 .cell.sel { box-shadow: inset 0 0 0 1px var(--hi); }
 .cell.future { cursor: default; } .cell.future .n, .cell.future .d { color: var(--dim); }
 .zones { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 9px 6px; }
-.zlist { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+/* Bottom-up list that wraps rows it can't fit into a hidden second column, so a row is
+   either shown whole or not at all (never cut in half). Rows arrive newest first. */
+.zlist { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column-reverse; flex-wrap: wrap; align-content: flex-start; }
+.zlist > .z { width: 100%; box-sizing: border-box; }
 .zones .head { flex-shrink: 0; font-size: 11.5px; color: var(--dim); padding: 0 5px 4px; margin-bottom: 2px; display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); }
 .z { display: flex; align-items: center; gap: 8px; min-height: 25px; padding: 0 5px; font-size: 13.5px; flex-shrink: 0; }
 .z .nm { flex: 1; min-width: 0; color: var(--grey); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

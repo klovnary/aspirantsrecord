@@ -33,7 +33,19 @@ def _game_running(ctx) -> bool:
 
 
 # ---------------------------------------------------------------- Campaign Tracker
+ZOOM_JS = """<script>
+(function () {
+  function fit() {
+    var z = Math.min(window.innerWidth / 360, window.innerHeight / 300);
+    document.documentElement.style.setProperty('--z', Math.min(1.6, Math.max(0.7, z)).toFixed(4));
+  }
+  window.addEventListener('resize', fit); window.addEventListener('load', fit); fit();
+})();
+</script>"""
+
+
 def tracker_page(ctx) -> None:
+    ui.add_head_html(ZOOM_JS)
     root = _page_shell()
     state = {"act": None, "zone_seen": None}
 
@@ -110,18 +122,18 @@ def render_tracker(ctx, state) -> str:
     show_act = state["act"] or run["focus_act"]
     zones = run["zones"] if show_act == run["focus_act"] else ctx.engine.zones_for_act(show_act, snap["now"])
     zones = [z for z in zones if not z["live"]] + [z for z in zones if z["live"]]   # current zone always last
-    rows = ""
+    rows = ""                           # newest first: the list is drawn bottom-up (see .zlist)
     for z in zones:
         if z["live"]:
             last = f'last {short(z["last"])}' if z["last"] is not None else "new"
-            rows += (f'<div class="z here"><span class="nm">{esc(z["name"])}</span><span class="t">{short(z["seconds"])}</span>'
-                     f'<span class="df dim" style="font-size:12px">{last}</span></div>')
+            rows = (f'<div class="z here"><span class="nm">{esc(z["name"])}</span><span class="t">{short(z["seconds"])}</span>'
+                     f'<span class="df dim" style="font-size:12px">{last}</span></div>') + rows
         else:
             d, c = diff(z["diff"])
             if z["last"] is None:
                 d, c = "new", "dim"
-            rows += (f'<div class="z{" town" if z["town"] else ""}"><span class="nm">{esc(z["name"])}</span>'
-                     f'<span class="t">{short(z["seconds"])}</span><span class="df {c}">{d}</span></div>')
+            rows = (f'<div class="z{" town" if z["town"] else ""}"><span class="nm">{esc(z["name"])}</span>'
+                     f'<span class="t">{short(z["seconds"])}</span><span class="df {c}">{d}</span></div>') + rows
     head = (f'<div class="head"><span>Act {esc(show_act)}{" · viewing" if state["act"] else ""}</span>'
             f'<span>{len(zones)} zone{"s" if len(zones) != 1 else ""}</span></div>')
     zone_block = f'<div class="zones">{head}<div class="zlist">{rows}</div></div>'
@@ -164,7 +176,7 @@ def _waiting(snap) -> str:
             '<span class="flav">The record keeps score.</span></div>'
             f'<div class="big gold">{clock(run["elapsed"]) if run and run["status"] == "complete" else "0:00:00"}</div></div>')
     return hero + f'<div class="msg"><div class="t1">{title}</div><div class="t2">{body}</div>{extra}</div>' + \
-        '<div class="foot"><span><span class="dot" style="background:#7a6e5a"></span>Waiting</span><span class="dim">Reads Client.txt only</span></div>'
+        '<div class="foot"><span><span class="dot" style="background:#7a6e5a"></span>Waiting</span></div>'
 
 
 def _message(t1: str, t2: str) -> str:
