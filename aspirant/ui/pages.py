@@ -192,6 +192,11 @@ def deaths_page(ctx) -> None:
     ui.timer(0.5, draw)
 
 
+def _new_caption(ctx, current: str) -> str:
+    pool = [c for c in (ctx.settings["captions"] or [""]) if c != current] or [current]
+    return random.choice(pool)
+
+
 def _ago(seconds: float) -> str:
     m = int(seconds // 60)
     if m < 1:
@@ -211,7 +216,7 @@ def render_deaths(ctx, state) -> str:
     count = snap["deaths"]
     if state["count"] != count:
         if state["count"] is not None and count > state["count"]:
-            state["caption"] = random.choice(ctx.settings["captions"] or [""])
+            state["caption"] = _new_caption(ctx, state["caption"])
             state["flash"] = time.monotonic() + 1.5   # flash only right after a death
         elif not state["caption"]:
             state["caption"] = random.choice(ctx.settings["captions"] or [""])
@@ -227,11 +232,11 @@ def render_deaths(ctx, state) -> str:
     if ctx.settings["show_chat_strip"]:
         chat = '<div class="dc-chat">Type <b>!deaths</b> in chat</div>'
     body = (f'<div class="dc">{tools}'
-            '<div class="dc-label"><i></i><span>Deaths</span><i></i></div>'
+            '<div class="dc-main"><div class="dc-label"><i></i><span>Deaths</span><i></i></div>'
             f'<div class="dc-num gold{flash}">{count}</div>'
             f'<div class="dc-char">{esc(char) if char else "No character yet"}</div>'
             f'<div class="dc-cap">{esc(state["caption"])}</div>'
-            f'{chat}'
+            f'{chat}</div>'
             f'<div class="dc-foot"><span>This session <b class="neg">{snap["session_deaths"]}</b></span>'
             f'<span class="sep"></span><span>Last death <b>{last}</b></span></div></div>')
     return body

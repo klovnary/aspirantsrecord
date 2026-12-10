@@ -26,10 +26,10 @@ DEFAULTS = {
     "tracker": {"width": 360, "height": 340, "x": None, "y": None},
     "deaths": {"width": 360, "height": 260, "x": None, "y": None, "open": False},
     "deaths_txt": True,               # write deaths.txt for an OBS text source
-    "show_chat_strip": False,
-    "check_updates": True,
-    "auto_open": False,               # skip the launcher and open the Campaign Tracker            # look for a new version on GitHub (klovnary/aspirantsrecord)         # the "!deaths in chat" strip (Twitch reply comes later, optional)
-    "captions": [
+    "show_chat_strip": False,         # the "!deaths in chat" line (Twitch reply comes later, optional)
+    "check_updates": True,            # look for a new version on GitHub (klovnary/aspirantsrecord)
+    "auto_open": False,               # skip the launcher and open the Campaign Tracker
+    "captions": [                     # one is picked at random on every death, never the same twice in a row
         "Resistances are a social construct.",
         "The floor was lava. Briefly.",
         "Bold strategy. Let's see if it pays off.",
@@ -38,8 +38,43 @@ DEFAULTS = {
         "Wraeclast sends its regards.",
         "Dodge roll was on cooldown. Probably.",
         "A learning experience, allegedly.",
+        "Flask charges: theoretical.",
+        "Stood in the red circle. On purpose.",
+        "Energy shield sold separately.",
+        "The checkpoint missed me.",
+        "Too greedy. Worth it.",
+        "Should have rolled left.",
+        "One more hit would've been fine. It wasn't.",
+        "Armour is more of a suggestion.",
+        "Explored the floor up close.",
+        "That boss had a second phase. Who knew.",
+        "Chat saw that coming.",
+        "Recovering, emotionally.",
+        "Played it safe. Died anyway.",
+        "Life total briefly negotiable.",
+        "Learning the fight the hard way.",
+        "Speedran the checkpoint.",
+        "Blinked. Shouldn't have.",
+        "The rare pack had other plans.",
+        "Health bar went on holiday.",
+        "Respec pending.",
+        "That was a warm-up.",
+        "Everything is fine.",
+        "New personal best: falling over.",
+        "Gravity remains undefeated.",
+        "Still faster than walking back.",
+        "Calculated. Badly.",
     ],
 }
+
+# The captions the first versions saved into settings.json. If a file still has exactly these,
+# it gets the longer list above; a list you've edited yourself is left alone.
+_OLD_CAPTIONS = [
+    "Resistances are a social construct.", "The floor was lava. Briefly.",
+    "Bold strategy. Let's see if it pays off.", "Respawning with renewed confidence.",
+    "That one had a lot of health.", "Wraeclast sends its regards.",
+    "Dodge roll was on cooldown. Probably.", "A learning experience, allegedly.",
+]
 
 
 class Settings:
@@ -56,6 +91,8 @@ class Settings:
                         self.data[k] = v
             except (OSError, ValueError):
                 pass                      # a broken settings file falls back to defaults
+        if self.data.get("captions") == _OLD_CAPTIONS:
+            self.data["captions"] = list(DEFAULTS["captions"])
 
     def __getitem__(self, key):
         return self.data[key]
