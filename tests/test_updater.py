@@ -18,6 +18,7 @@ def _fake_release(tag, name="AspirantsRecord.exe"):
 
 def test_update_shows_only_for_a_newer_release(monkeypatch):
     monkeypatch.setattr(updater, "__version__", "0.1.0")
+    monkeypatch.setattr(updater, "latest_tag", lambda: "v0.1.1")
     u = updater.Updater(on_quit=lambda: None)
     monkeypatch.setattr(updater.urllib.request, "urlopen", _fake_release("v0.1.0"))
     u.check()
@@ -28,3 +29,14 @@ def test_update_shows_only_for_a_newer_release(monkeypatch):
     monkeypatch.setattr(updater.urllib.request, "urlopen", _fake_release("v0.1.1"))
     u.check()
     assert (u.status, u.latest) == ("available", "0.1.1")
+
+
+def test_no_api_call_when_the_tag_is_not_newer(monkeypatch):
+    monkeypatch.setattr(updater, "__version__", "0.1.3")
+    monkeypatch.setattr(updater, "latest_tag", lambda: "v0.1.3")
+    def boom(*a, **k):
+        raise AssertionError("API should not be called")
+    monkeypatch.setattr(updater.urllib.request, "urlopen", boom)
+    u = updater.Updater(on_quit=lambda: None)
+    u.check()
+    assert u.status == "idle"

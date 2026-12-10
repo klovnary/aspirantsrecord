@@ -3,9 +3,9 @@
 Only talks to GitHub (api.github.com and its download host). Never to GGG.
 
 How it works:
-- On start, then every 5 minutes, it asks GitHub for the latest release, so the Update
-  button appears while the app is open. Repeat checks send the last ETag; GitHub answers
-  "not modified" for those, which keeps well under its hourly limit.
+- On start, then every minute, it asks github.com which tag /releases/latest points to
+  (one tiny request, not GitHub's rate-limited API). Only when that tag is newer does it
+  call the API once to get the download.
 - If its version is newer than ours, the tracker shows an "Update" button.
 - Clicking it downloads the new .exe next to this one, checks its size and SHA-256,
   then a tiny .bat waits for this app to close, swaps the files and starts the new one.
@@ -32,12 +32,31 @@ from . import __version__
 REPO = "klovnary/aspirantsrecord"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 ASSET = "AspirantsRecord.exe"
-EVERY = 5 * 60
+EVERY = 60
+LATEST_PAGE = f"https://github.com/{REPO}/releases/latest"
 
 
 def version_tuple(v: str) -> tuple[int, ...]:
     """'v0.1.10' -> (0, 1, 10). Compares as numbers, so 0.1.10 > 0.1.9."""
     return tuple(int(x) for x in re.findall(r"\d+", v)[:3])
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None                     # we only want the Location header
+
+
+def latest_tag() -> str:
+    """'v0.1.3' from the redirect github.com/<repo>/releases/latest -> .../releases/tag/v0.1.3."""
+    opener = urllib.request.build_opener(_NoRedirect)
+    req = urllib.request.Request(LATEST_PAGE, method="HEAD",
+                                 headers={"User-Agent": f"AspirantsRecord/{__version__}"})
+    try:
+        with opener.open(req, timeout=10) as r:
+            loc = r.geturl()
+    except urllib.error.HTTPError as e:
+        loc = e.headers.get("Location", "")
+    return loc.rsplit("/tag/", 1)[1] if "/tag/" in loc else ""
 
 
 class Updater:
@@ -48,7 +67,6 @@ class Updater:
         self.page = f"https://github.com/{REPO}/releases/latest"
         self.error = ""
         self._asset: dict | None = None
-        self._etag = ""
 
     # ------------------------------------------------------------ checking
     def start(self) -> None:
@@ -63,21 +81,24 @@ class Updater:
         if self.status == "downloading":
             return
         try:
-            headers = {"Accept": "application/vnd.github+json", "User-Agent": f"AspirantsRecord/{__version__}"}
-            if self._etag:
-                headers["If-None-Match"] = self._etag
-            req = urllib.request.Request(API, headers=headers)
+            tag = latest_tag()
+        except Exception:
+            return                      # offline: try again next minute, quietly
+        if not tag or version_tuple(tag) <= version_tuple(__version__):
+            return
+        if self.status == "available" and version_tuple(tag) == version_tuple(self.latest):
+            return                      # already showing this one
+        try:
+            req = urllib.request.Request(API, headers={"Accept": "application/vnd.github+json",
+                                                       "User-Agent": f"AspirantsRecord/{__version__}"})
             with urllib.request.urlopen(req, timeout=15) as r:
                 rel = json.load(r)
-                self._etag = r.headers.get("ETag", "") if hasattr(r, "headers") else ""
-        except urllib.error.HTTPError as e:
-            return                      # 304 = nothing new; anything else: try again later
         except Exception:
-            return                      # offline or no release yet: try again later, quietly
+            return
         tag = rel.get("tag_name", "")
         asset = next((a for a in rel.get("assets", []) if a.get("name") == ASSET), None)
         if not tag or not asset or version_tuple(tag) <= version_tuple(__version__):
-            return
+            return                      # e.g. the release is still being built: next minute
         self.latest, self._asset = tag.lstrip("vV"), asset
         self.page = rel.get("html_url") or self.page
         self.status = "available"
