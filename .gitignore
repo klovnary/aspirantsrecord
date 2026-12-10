@@ -1,0 +1,9 @@
+.venv/
+*.db
+sample_client.txt
+__pycache__/
+*.pyc
+.pytest_cache/
+build/
+dist/
+*.spec

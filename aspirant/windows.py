@@ -1,0 +1,125 @@
+"""Desktop windows for the pages. Uses pywebview (a real app window). If pywebview can't start,
+it falls back to Microsoft Edge's app mode (a chromeless window), then to the default browser."""
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+import threading
+import webbrowser
+
+
+class Windows:
+    def __init__(self, ctx, base_url: str):
+        self.ctx, self.base = ctx, base_url
+        self.webview = None
+        self.tracker = None
+        self.deaths = None
+        try:
+            import webview  # noqa: F401
+            self.webview = webview
+        except Exception:
+            self.webview = None
+
+    # deaths_open comes from the page itself (a client connected to /deaths), so it is right
+    # whichever kind of window is showing it.
+    @property
+    def deaths_open(self) -> bool:
+        return self.ctx.deaths_clients > 0
+
+    # ------------------------------------------------------------ pywebview
+    def _make(self, name: str, title: str, path: str, min_size):
+        geo = self.ctx.settings[name]
+        w = self.webview.create_window(
+            title, self.base + path, width=geo["width"], height=geo["height"], x=geo["x"], y=geo["y"],
+            resizable=True, min_size=min_size, on_top=self.ctx.settings["keep_on_top"],
+            background_color="#0c0a08", text_select=False, focus=False)
+
+        def remember_size(width, height):
+            geo["width"], geo["height"] = width, height
+            self.ctx.settings.save()
+
+        def remember_pos(x, y):
+            geo["x"], geo["y"] = x, y
+            self.ctx.settings.save()
+
+        w.events.resized += remember_size
+        w.events.moved += remember_pos
+        return w
+
+    def run_main_loop(self) -> None:
+        """Blocks until the tracker window is closed."""
+        if self.webview:
+            try:
+                self.tracker = self._make("tracker", "Campaign Tracker · Aspirant's Record", "/tracker", (300, 200))
+                self.tracker.events.closed += self._tracker_closed
+                if self.ctx.settings["deaths"].get("open"):
+                    threading.Timer(1.0, self.open_deaths).start()
+                self.webview.start(private_mode=False)
+                return
+            except Exception as exc:   # e.g. WebView2 runtime missing
+                print(f"pywebview could not start ({exc}); using a browser window instead.")
+                self.webview = None
+        self._browser("/tracker", self.ctx.settings["tracker"])
+        threading.Event().wait()       # keep the server alive; Ctrl+C to quit
+
+    def _tracker_closed(self) -> None:
+        if self.deaths:
+            try:
+                self.deaths.destroy()
+            except Exception:
+                pass
+
+    # ------------------------------------------------------------ actions from the pages
+    def open_deaths(self) -> None:
+        self.ctx.settings["deaths"]["open"] = True
+        self.ctx.settings.save()
+        if self.webview:
+            self.deaths = self._make("deaths", "Death Counter · Aspirant's Record", "/deaths", (260, 150))
+
+            def closed():
+                self.deaths = None
+                self.ctx.settings["deaths"]["open"] = False
+                self.ctx.settings.save()
+
+            self.deaths.events.closed += closed
+        else:
+            self._browser("/deaths", self.ctx.settings["deaths"])
+
+    def toggle_deaths(self) -> None:
+        if self.webview and self.deaths:
+            self.deaths.destroy()
+        elif self.deaths_open and not self.webview:
+            return                      # browser fallback: the user closes that window themselves
+        else:
+            self.open_deaths()
+
+    def focus_tracker(self) -> None:
+        if self.tracker:
+            try:
+                self.tracker.restore()
+                self.tracker.show()
+            except Exception:
+                pass
+
+    def set_on_top(self, value: bool) -> None:
+        self.ctx.settings["keep_on_top"] = value
+        for w in (self.tracker, self.deaths):
+            if w:
+                try:
+                    w.on_top = value
+                except Exception:
+                    pass
+
+    # ------------------------------------------------------------ fallback
+    def _browser(self, path: str, geo: dict) -> None:
+        url = self.base + path
+        edge = shutil.which("msedge") or (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+                                          if sys.platform == "win32" else None)
+        if edge:
+            try:
+                subprocess.Popen([edge, f"--app={url}", f"--window-size={geo['width']},{geo['height']}"])
+                return
+            except OSError:
+                pass
+        webbrowser.open(url)

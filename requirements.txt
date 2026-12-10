@@ -1,0 +1,4 @@
+nicegui>=4.1
+pywebview>=5.4
+psutil>=7.0
+pytest>=8.0

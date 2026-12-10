@@ -1,0 +1,144 @@
+"""Aspirant's Record: Campaign Tracker + Death Counter.
+
+Run:  python -m aspirant            (opens the Campaign Tracker window)
+      python -m aspirant --browser  (no app window: prints a link to open in your browser)
+"""
+from __future__ import annotations
+
+import os
+import socket
+import sys
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+
+import uvicorn
+from fastapi import FastAPI
+from nicegui import app as ng_app, ui
+
+from .config import Settings, data_dir, find_client_txt
+from .engine import Engine, Run
+from .store import Store
+from .updater import Updater
+from .ui.pages import deaths_page, tracker_page
+from .watcher import LogWatcher
+from .windows import Windows
+
+GAME_EXES = {"pathofexile.exe", "pathofexile_x64.exe", "pathofexilesteam.exe", "pathofexile_x64steam.exe"}
+ASSETS = Path(__file__).parent / "assets"
+
+
+class Context:
+    def __init__(self):
+        self.settings = Settings()
+        self.store = Store(data_dir() / "record.sqlite")
+        self.engine = Engine(self.store)
+        self.watcher: LogWatcher | None = None
+        self.windows: Windows | None = None
+        self.deaths_clients = 0
+        self.updater: Updater | None = None
+        self._game = (0.0, False)
+        self._restore()
+
+    def _restore(self) -> None:
+        """Pick up where the last session stopped, so only new log lines are read."""
+        e, s = self.engine, self.store
+        e.deaths = s.death_counts()
+        e.current_char = s.get("current_char")
+        last = s.last_complete_run()
+        if last:
+            e.latest_complete = e.summary(last)
+        live = s.get("live_run")
+        if live:
+            e.run = Run.from_dict(live)
+            e.last_run = e.latest_complete
+        elif last:
+            e.last_run = e.latest_complete
+
+    def game_running(self) -> bool:
+        """Is PoE2 open? Checked every few seconds; if psutil is missing, guess from recent log lines."""
+        now = time.monotonic()
+        if now - self._game[0] < 3:
+            return self._game[1]
+        running = False
+        try:
+            import psutil
+            running = any((p.info.get("name") or "").lower() in GAME_EXES for p in psutil.process_iter(["name"]))
+        except Exception:
+            last = self.engine.last_event
+            running = bool(last and (datetime.now() - last).total_seconds() < 600)
+        self._game = (now, running)
+        return running
+
+    def write_deaths_txt(self, *_):
+        if not self.settings["deaths_txt"] or (self.watcher and not self.watcher.caught_up):
+            return
+        try:
+            (data_dir() / "deaths.txt").write_text(str(self.engine.deaths.get(self.engine.current_char or "", 0)),
+                                                   encoding="utf-8")
+        except OSError:
+            pass
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def main() -> None:
+    ctx = Context()
+    log = find_client_txt(ctx.settings)
+    if log:
+        ctx.watcher = LogWatcher(log, ctx.engine, ctx.store)
+        ctx.engine.on_death.append(ctx.write_deaths_txt)
+        ctx.watcher.start()
+
+    def quit_for_update():
+        if ctx.watcher:
+            ctx.watcher.stop()
+            time.sleep(0.5)             # let the reader finish its current batch
+        ctx.store.commit()
+        os._exit(0)
+
+    if ctx.settings["check_updates"]:
+        ctx.updater = Updater(quit_for_update)
+        ctx.updater.start()
+
+    ng_app.add_static_files("/fonts", ASSETS / "fonts")
+
+    @ui.page("/tracker", title="Campaign Tracker")
+    def _tracker():
+        tracker_page(ctx)
+
+    @ui.page("/deaths", title="Death Counter")
+    async def _deaths(client):
+        ctx.deaths_clients += 1
+        client.on_disconnect(lambda: setattr(ctx, "deaths_clients", max(0, ctx.deaths_clients - 1)))
+        deaths_page(ctx)
+        ctx.write_deaths_txt()
+
+    port = free_port()
+    api = FastAPI()
+    ui.run_with(api, title="Aspirant's Record", dark=True, show_welcome_message=False, reconnect_timeout=10)
+    server = uvicorn.Server(uvicorn.Config(api, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True, name="ui-server").start()
+    while not server.started:
+        time.sleep(0.05)
+
+    base = f"http://127.0.0.1:{port}"
+    ctx.windows = Windows(ctx, base)
+    if "--browser" in sys.argv:
+        print(f"Campaign Tracker: {base}/tracker\nDeath Counter:    {base}/deaths\nCtrl+C to quit.")
+        ctx.windows.webview = None
+        threading.Event().wait()
+    else:
+        ctx.windows.run_main_loop()
+    if ctx.watcher:
+        ctx.watcher.stop()
+    ctx.store.commit()
+
+
+if __name__ == "__main__":
+    main()

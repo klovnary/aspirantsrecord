@@ -1,18 +1,85 @@
 # Aspirant's Record
 
-A desktop companion for Path of Exile 2. It reads the game's `Client.txt` log and keeps a record of each character's journey: campaign times by act and zone, and a death counter.
+A desktop companion for Path of Exile 2. It reads the game's `Client.txt` log and keeps a record of each character's journey.
 
-**Download:** grab `AspirantsRecord.exe` from the [latest release](https://github.com/klovnary/aspirantsrecord/releases/latest) and run it. Installed copies check this page for updates and show an **Update** button when a new version is out.
-
-Windows may say "Windows protected your PC" because the app isn't signed yet. Click **More info → Run anyway**.
-
-## What it does and doesn't do
-
-- Reads `Client.txt` only. Chat lines are skipped entirely; other players' messages are never stored.
-- Never writes, moves or deletes anything in the game folder.
-- Never talks to the game client or GGG's servers. The only network call is this repo's update check.
-- Your data stays on your PC, in `%APPDATA%\Aspirant's Record`.
-
----
+- **Campaign Tracker** (compact window):
+  - campaign timer, with loading and AFK time taken out
+  - act strip (I–VI) with each act's difference from your last campaign
+  - the current act's zones, with the zone you're in at the bottom
+  - deaths, loading time and time in towns
+- **Death Counter** (its own window, opened with the tracker's **Deaths** button):
+  - big count for your current character
+  - a random caption on each death
+  - this session's deaths and time since the last one
 
 Not affiliated with or endorsed by Grinding Gear Games.
+
+## Download
+
+Grab `AspirantsRecord.exe` from the [latest release](https://github.com/klovnary/aspirantsrecord/releases/latest) and run it. It checks this repo for new versions and shows an **Update** button in the tracker when one is out.
+
+Windows may say "Windows protected your PC" because the app isn't signed yet. Click **More info → Run anyway**. The first start reads your whole log once (10–30 seconds).
+
+## Run from source
+
+1. Install Python 3.12 or newer (3.14 is fine) from python.org. Tick "Add python.exe to PATH".
+2. Double-click `run.bat`. The first start sets everything up, which takes a minute or two.
+3. The first start also reads your whole log once, about 10–30 seconds. Your earlier campaigns become the "vs last" comparisons.
+
+From a terminal it's the same thing:
+```
+py -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m aspirant
+```
+Add `--browser` to get links to open in a browser instead of app windows.
+
+Tests: `.venv\Scripts\python -m pytest -q`
+
+## What it reads, and what it never does
+
+- **Reads:** only `Client.txt` (found in your Steam library or the standalone install), and only these lines:
+  - zone changes ("Generating level N area" and `[SCENE] Set Source`)
+  - level-ups ("Name (Class) is now level N")
+  - deaths ("Name has been slain.")
+  - AFK on/off
+  - game start ("LOG FILE OPENING")
+- **Never touches:** chat lines are never parsed or stored. Party members' deaths are ignored.
+- **Never writes** to the game folder or contacts the game or GGG's servers. It checks whether `PathOfExile*.exe` is running so the timer can pause.
+- **Only network call:** the update check against this repo's releases (turn it off with `check_updates` in settings.json).
+
+## Where your data lives
+
+In `%APPDATA%\Aspirant's Record\`:
+
+| File | What it is |
+|---|---|
+| `record.sqlite` | Your campaign runs, zone splits and deaths |
+| `settings.json` | Window sizes and positions, keep-on-top, captions, log location |
+| `deaths.txt` | The current death count. In OBS: add a Text source, tick "Read from file", pick this file |
+
+### settings.json
+- `client_txt`: full path to `Client.txt` if it isn't found automatically.
+- `keep_on_top`: also toggled with the pin button in the tracker.
+- `captions`: the silly lines shown on each death. Edit freely.
+- `deaths_txt`: write `deaths.txt` for OBS (true/false).
+- `check_updates`: look for new versions here (true/false).
+- `show_chat_strip`: shows the "!deaths" strip in the Death Counter. The Twitch reply itself is a later, optional step and isn't built yet.
+
+## How the timer works
+
+- **Start:** when a new character arrives in The Riverbank (area level 1).
+- **End:** at the first map (or the endgame town).
+- **Zone time:** from arriving until the next zone starts loading. Loading is shown separately. Returning to a zone adds to that zone's row.
+- **Paused:** when the game isn't running, while you're AFK, and over any stretch of more than 20 minutes with nothing in the log.
+- **"vs last":** compares the moment you entered your current zone with when your last finished campaign first entered it.
+
+## Known limits (v0.1)
+
+- Acts V–VI are new in 1.0. Their area ids are assumed to be `G5_…`/`G6_…`; adjust `aspirant/areas.py` if 1.0 uses something else.
+- If you go back to an older character's unfinished campaign after starting a new one, the older one isn't tracked. One live campaign at a time.
+- Deaths count per character across all time (the log doesn't name the league).
+
+## Releasing (maintainers)
+
+Push a tag like `v0.1.1`. GitHub Actions runs the tests, builds the .exe with that version number and publishes it as a release here. Installed copies pick it up within 6 hours, or on their next start.
