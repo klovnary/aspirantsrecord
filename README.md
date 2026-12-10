@@ -2,6 +2,7 @@
 
 A desktop companion for Path of Exile 2. It reads the game's `Client.txt` log and keeps a record of each character's journey.
 
+- **Launcher**: opens the Campaign Tracker (the Main App comes later), the Death Counter from **Tools**, and your settings folder. Tick **Auto-open my pick** to skip it; the tracker's home button brings it back.
 - **Campaign Tracker** (compact window):
   - campaign timer, with loading and AFK time taken out
   - act strip (I–VI) with each act's difference from your last campaign
@@ -58,8 +59,13 @@ In `%APPDATA%\Aspirant's Record\`:
 | `settings.json` | Window sizes and positions, keep-on-top, captions, log location |
 | `deaths.txt` | The current death count. In OBS: add a Text source, tick "Read from file", pick this file |
 
+### Launcher art
+
+The app doesn't ship any game art. To get key art behind the launcher, save an image from GGG's press kit as `launcher.jpg` (or `.png`/`.webp`) in `%APPDATA%\Aspirant's Record\art\`. It shows up the next time the launcher opens.
+
 ### settings.json
 - `client_txt`: full path to `Client.txt` if it isn't found automatically.
+- `auto_open`: skip the launcher and open the Campaign Tracker (the launcher's tick box).
 - `keep_on_top`: also toggled with the pin button in the tracker.
 - `captions`: the silly lines shown on each death. Edit freely.
 - `deaths_txt`: write `deaths.txt` for OBS (true/false).

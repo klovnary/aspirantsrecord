@@ -9,12 +9,19 @@ import threading
 import webbrowser
 
 
+def ui_navigate(path: str) -> None:
+    """Browser fallback: swap the page in the same tab."""
+    from nicegui import ui
+    ui.navigate.to(path)
+
+
 class Windows:
     def __init__(self, ctx, base_url: str):
         self.ctx, self.base = ctx, base_url
         self.webview = None
         self.tracker = None
         self.deaths = None
+        self.launcher = None
         try:
             import webview  # noqa: F401
             self.webview = webview
@@ -48,29 +55,67 @@ class Windows:
         return w
 
     def run_main_loop(self) -> None:
-        """Blocks until the tracker window is closed."""
+        """Opens the launcher (or the tracker, with "Auto-open my pick"). Blocks until every window is closed."""
+        direct = bool(self.ctx.settings["auto_open"])
         if self.webview:
             try:
-                self.tracker = self._make("tracker", "Campaign Tracker · Aspirant's Record", "/tracker", (300, 200))
-                self.tracker.events.closed += self._tracker_closed
-                if self.ctx.settings["deaths"].get("open"):
-                    threading.Timer(1.0, self.open_deaths).start()
+                if direct:
+                    self._open_tracker_window()
+                else:
+                    self._open_launcher_window()
                 self.webview.start(private_mode=False)
                 return
             except Exception as exc:   # e.g. WebView2 runtime missing
                 print(f"pywebview could not start ({exc}); using a browser window instead.")
                 self.webview = None
-        self._browser("/tracker", self.ctx.settings["tracker"])
+        self._browser("/tracker" if direct else "/launcher", self.ctx.settings["tracker"])
         threading.Event().wait()       # keep the server alive; Ctrl+C to quit
 
+    def _open_launcher_window(self) -> None:
+        self.launcher = self.webview.create_window(
+            "Aspirant's Record", self.base + "/launcher", width=640, height=440, resizable=False,
+            background_color="#0c0a08", text_select=False)
+        self.launcher.events.closed += lambda: setattr(self, "launcher", None)
+
+    def _open_tracker_window(self) -> None:
+        self.tracker = self._make("tracker", "Campaign Tracker · Aspirant's Record", "/tracker", (300, 200))
+        self.tracker.events.closed += self._tracker_closed
+        if self.ctx.settings["deaths"].get("open") and not self.deaths:
+            threading.Timer(1.0, self.open_deaths).start()
+
     def _tracker_closed(self) -> None:
-        if self.deaths:
+        self.tracker = None
+        if self.deaths and not self.launcher:
             try:
                 self.deaths.destroy()
             except Exception:
                 pass
 
     # ------------------------------------------------------------ actions from the pages
+    def open_tracker(self) -> None:
+        """Launcher → Campaign Tracker. The new window opens first, so the app never runs out of windows."""
+        if not self.webview:
+            ui_navigate("/tracker")
+            return
+        if self.tracker:
+            self.focus_tracker()
+        else:
+            self._open_tracker_window()
+        if self.launcher:
+            w, self.launcher = self.launcher, None
+            threading.Timer(0.3, w.destroy).start()
+
+    def show_launcher(self) -> None:
+        """Tracker's home button → back to the launcher (the Death Counter stays if it's open)."""
+        if not self.webview:
+            ui_navigate("/launcher")
+            return
+        if not self.launcher:
+            self._open_launcher_window()
+        if self.tracker:
+            w, self.tracker = self.tracker, None
+            threading.Timer(0.3, w.destroy).start()
+
     def open_deaths(self) -> None:
         self.ctx.settings["deaths"]["open"] = True
         self.ctx.settings.save()
@@ -95,6 +140,9 @@ class Windows:
             self.open_deaths()
 
     def focus_tracker(self) -> None:
+        if self.webview and not self.tracker:
+            self.open_tracker()
+            return
         if self.tracker:
             try:
                 self.tracker.restore()

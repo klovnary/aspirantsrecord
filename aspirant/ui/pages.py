@@ -10,6 +10,7 @@ from datetime import datetime
 
 from nicegui import ui
 
+from .. import __version__
 from ..areas import act_order
 from .theme import CSS, clock, diff, esc, short
 
@@ -19,6 +20,9 @@ SKULL = ('<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#d
          '<circle cx="8.8" cy="11" r="1.7"/><circle cx="15.2" cy="11" r="1.7"/><path d="M12 13.4l-.9 1.6h1.8z"/></svg>')
 PIN = ('<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">'
        '<path d="M4 1.5h4M5 1.5v4L3 7.5h6L7 5.5v-4M6 7.5V11"/></svg>')
+
+HOME = ('<svg width="13" height="13" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">'
+        '<path d="M1.5 6L6 2l4.5 4M3 5v5h2.2V7.6h1.6V10H9V5"/></svg>')
 
 
 def _page_shell() -> ui.html:
@@ -45,6 +49,7 @@ def tracker_page(ctx) -> None:
     ui.on("deaths", lambda: ctx.windows.toggle_deaths())
     ui.on("pin", lambda: ctx.windows.set_on_top(not ctx.settings["keep_on_top"]))
     ui.on("update", lambda: ctx.updater and ctx.updater.install())
+    ui.on("home", lambda: ctx.windows.show_launcher())
 
     def draw():
         root.set_content(render_tracker(ctx, state))
@@ -58,7 +63,8 @@ def render_tracker(ctx, state) -> str:
     run = snap["run"]
     pin_on = " on" if ctx.settings["keep_on_top"] else ""
     deaths_on = " on" if ctx.windows.deaths_open else ""
-    bar = (f'<div class="bar"><span class="title gold">Campaign Tracker</span><span style="flex:1"></span>{_update_btn(ctx)}'
+    bar = (f'<div class="bar"><a class="btn" onclick="emitEvent(\'home\')" title="Back to the launcher" aria-label="Launcher">{HOME}</a>'
+           f'<span class="title gold">Campaign Tracker</span><span style="flex:1"></span>{_update_btn(ctx)}'
            f'<a class="btn{deaths_on}" onclick="emitEvent(\'deaths\')" title="Open or close the Death Counter">Deaths</a>'
            f'<a class="btn{pin_on}" onclick="emitEvent(\'pin\')" title="Keep on top" aria-label="Keep on top">{PIN}</a></div>')
 
@@ -150,7 +156,7 @@ def _waiting(snap) -> str:
         vs = ""
         if last:
             d, c = diff(run["elapsed"] - last["total"])
-            vs = f' · <span class="{c}">{d} vs last</span>'
+            vs = f'<br><span class="{c}">{d}</span> <span class="dim">vs last</span>'
         title, body = "Campaign complete", f'{esc(run["character"])} · <span class="hi">{clock(run["elapsed"])}</span>{vs}'
     else:
         title, body = "Waiting for a new character", "The timer starts when a new character enters The Riverbank."
@@ -219,3 +225,73 @@ def render_deaths(ctx, state) -> str:
             f'<span>Last <span class="white">{ago}</span></span>'
             f'<span class="dim"><span class="dot" style="background:{"#8fcc7a" if not snap["paused"] else "#7a6e5a"}"></span>Client.txt</span></div>')
     return _wrap(bar + hero + chat + '<div style="flex:1"></div>' + foot)
+
+
+# ---------------------------------------------------------------- Launcher
+def launcher_page(ctx) -> None:
+    root = _page_shell()
+    state = {"menu": False}
+
+    def draw():
+        root.set_content(render_launcher(ctx, state))
+
+    def menu():
+        state["menu"] = not state["menu"]
+        draw()
+
+    def tick():
+        ctx.settings["auto_open"] = not ctx.settings["auto_open"]
+        ctx.settings.save()
+        draw()
+
+    def deaths():
+        state["menu"] = False
+        draw()
+        ctx.windows.open_deaths()
+
+    ui.on("tracker", lambda: ctx.windows.open_tracker())
+    ui.on("menu", menu)
+    ui.on("tick", tick)
+    ui.on("deaths", deaths)
+    ui.on("settings", lambda: ctx.open_data_folder())
+    ui.on("update", lambda: ctx.updater and ctx.updater.install())
+    draw()
+    ui.timer(1.0, draw)
+
+
+def render_launcher(ctx, state) -> str:
+    art_url = ctx.launcher_art()
+    art = (f'<img class="art" src="{art_url}" alt=""><div class="shade"></div>' if art_url else '<div class="noart"></div>')
+    head = ('<div class="head"><div class="name gold">Aspirant’s Record</div><div class="rule"></div>'
+            '<div class="tag">Promise is cheap.<br>The record keeps score.</div></div>')
+    picks = ('<div class="picks">'
+             '<div class="pick off" title="The Main App is being built. It arrives in a later update.">'
+             '<span class="soon">COMING SOON</span><span class="t">Main App</span>'
+             '<span class="s">Characters, Progress and Endgame</span></div>'
+             '<a class="pick" onclick="emitEvent(\'tracker\')"><span class="t">Campaign Tracker</span>'
+             '<span class="s">Live Timer and Act Progress</span></a></div>')
+    menu = ""
+    if state["menu"]:
+        later = lambda n, d: f'<div class="mi later"><span><span class="n">{n}</span><span class="d">{d}</span></span><span class="go">Later</span></div>'
+        menu = ('<div class="menu"><div class="mt">TOOLS</div>'
+                '<a class="mi" onclick="emitEvent(\'deaths\')"><span><span class="n">Death Counter</span>'
+                '<span class="d">Its own window, beside the tracker</span></span><span class="go">Open ›</span></a>'
+                + later("Loot Filter", "Your active filter at a glance")
+                + later("Watchlist", "Track items you are hunting for")
+                + later("Crafting", "Plan and log your crafts") + '</div>')
+    box = "✓" if ctx.settings["auto_open"] else ""
+    u = ctx.updater
+    upd = ""
+    if u and u.status == "available":
+        upd = f'<a class="lbtn on" onclick="emitEvent(\'update\')" title="Version {esc(u.latest)} is out. Click to update and restart.">Update</a>'
+    elif u and u.status == "downloading":
+        upd = '<span class="lbtn on">Updating…</span>'
+    credit = " · Art © GGG" if art_url else ""
+    foot = ('<div class="lfoot">'
+            '<span class="tick" onclick="emitEvent(\'tick\')" title="Skip this screen and open the Campaign Tracker straight away. '
+            f'Use the tracker\'s home button to come back here."><span class="box">{box}</span>Auto-open my pick</span>'
+            f'<span style="flex:1"></span><span style="color:#5f5446;font-size:10px">Not affiliated with GGG{credit} · v{__version__}</span>{upd}'
+            f'<a class="lbtn{" on" if state["menu"] else ""}" onclick="emitEvent(\'menu\')">Tools <span style="font-size:9px;color:#8a7350">▾</span></a>'
+            '<a class="lbtn" onclick="emitEvent(\'settings\')" title="Opens the folder with settings.json. A Settings screen comes later.">Settings</a>'
+            '</div>')
+    return f'<div class="ln">{art}{head}{picks}{menu}{foot}</div>'

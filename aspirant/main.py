@@ -21,12 +21,14 @@ from .config import Settings, data_dir, find_client_txt
 from .engine import Engine, Run
 from .store import Store
 from .updater import Updater
-from .ui.pages import deaths_page, tracker_page
+from .ui.pages import deaths_page, launcher_page, tracker_page
 from .watcher import LogWatcher
 from .windows import Windows
 
 GAME_EXES = {"pathofexile.exe", "pathofexile_x64.exe", "pathofexilesteam.exe", "pathofexile_x64steam.exe"}
 ASSETS = Path(__file__).parent / "assets"
+ART_DIR = data_dir() / "art"          # your own key art goes here (GGG's art isn't shipped with the app)
+ART_NAMES = ("launcher.jpg", "launcher.jpeg", "launcher.png", "launcher.webp")
 
 
 class Context:
@@ -55,6 +57,25 @@ class Context:
             e.last_run = e.latest_complete
         elif last:
             e.last_run = e.latest_complete
+
+    def launcher_art(self) -> str:
+        """URL of the launcher art if you've dropped an image into the art folder, else ''."""
+        for n in ART_NAMES:
+            f = ART_DIR / n
+            if f.exists():
+                return f"/art/{n}?v={int(f.stat().st_mtime)}"
+        return ""
+
+    def open_data_folder(self) -> None:
+        folder = str(data_dir())
+        try:
+            if sys.platform == "win32":
+                os.startfile(folder)
+            else:
+                import webbrowser
+                webbrowser.open("file://" + folder)
+        except OSError:
+            pass
 
     def game_running(self) -> bool:
         """Is PoE2 open? Checked every few seconds; if psutil is missing, guess from recent log lines."""
@@ -107,6 +128,12 @@ def main() -> None:
         ctx.updater.start()
 
     ng_app.add_static_files("/fonts", ASSETS / "fonts")
+    ART_DIR.mkdir(parents=True, exist_ok=True)
+    ng_app.add_static_files("/art", ART_DIR)
+
+    @ui.page("/launcher", title="Aspirant's Record")
+    def _launcher():
+        launcher_page(ctx)
 
     @ui.page("/tracker", title="Campaign Tracker")
     def _tracker():
@@ -130,7 +157,8 @@ def main() -> None:
     base = f"http://127.0.0.1:{port}"
     ctx.windows = Windows(ctx, base)
     if "--browser" in sys.argv:
-        print(f"Campaign Tracker: {base}/tracker\nDeath Counter:    {base}/deaths\nCtrl+C to quit.")
+        print(f"Launcher:         {base}/launcher\nCampaign Tracker: {base}/tracker\n"
+              f"Death Counter:    {base}/deaths\nCtrl+C to quit.")
         ctx.windows.webview = None
         threading.Event().wait()
     else:

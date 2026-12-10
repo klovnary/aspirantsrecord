@@ -27,7 +27,8 @@ DEFAULTS = {
     "deaths": {"width": 360, "height": 210, "x": None, "y": None, "open": False},
     "deaths_txt": True,               # write deaths.txt for an OBS text source
     "show_chat_strip": False,
-    "check_updates": True,            # look for a new version on GitHub (klovnary/aspirantsrecord)         # the "!deaths in chat" strip (Twitch reply comes later, optional)
+    "check_updates": True,
+    "auto_open": False,               # skip the launcher and open the Campaign Tracker            # look for a new version on GitHub (klovnary/aspirantsrecord)         # the "!deaths in chat" strip (Twitch reply comes later, optional)
     "captions": [
         "Resistances are a social construct.",
         "The floor was lava. Briefly.",
