@@ -24,7 +24,7 @@ DEFAULTS = {
     "client_txt": "",                 # empty = find it automatically
     "keep_on_top": False,
     "tracker": {"width": 360, "height": 340, "x": None, "y": None},
-    "deaths": {"width": 360, "height": 210, "x": None, "y": None, "open": False},
+    "deaths": {"width": 360, "height": 260, "x": None, "y": None, "open": False},
     "deaths_txt": True,               # write deaths.txt for an OBS text source
     "show_chat_strip": False,
     "check_updates": True,

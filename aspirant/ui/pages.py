@@ -6,6 +6,7 @@ back as small events (emitEvent), so redrawing never loses a button.
 from __future__ import annotations
 
 import random
+import time
 from datetime import datetime
 
 from nicegui import ui
@@ -14,10 +15,6 @@ from .. import __version__
 from ..areas import act_order
 from .theme import CSS, clock, diff, esc, short
 
-SKULL = ('<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#d9a35a" stroke-width="1.6" '
-         'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c-4.4 0-8 3.2-8 7.4 '
-         '0 2.4 1.2 4.2 3 5.3V19h2.2v-1.8h1.6V19h2.4v-1.8h1.6V19H17v-3.3c1.8-1.1 3-2.9 3-5.3C20 6.2 16.4 3 12 3z"/>'
-         '<circle cx="8.8" cy="11" r="1.7"/><circle cx="15.2" cy="11" r="1.7"/><path d="M12 13.4l-.9 1.6h1.8z"/></svg>')
 PIN = ('<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">'
        '<path d="M4 1.5h4M5 1.5v4L3 7.5h6L7 5.5v-4M6 7.5V11"/></svg>')
 
@@ -181,50 +178,63 @@ def _wrap(inner: str) -> str:
 # ---------------------------------------------------------------- Death Counter
 def deaths_page(ctx) -> None:
     root = _page_shell()
-    state = {"count": None, "caption": ""}
+    state = {"count": None, "caption": "", "html": "", "flash": 0}
     ui.on("tracker", lambda: ctx.windows.focus_tracker())
+    ui.on("pin", lambda: ctx.windows.set_on_top(not ctx.settings["keep_on_top"]))
 
     def draw():
-        root.set_content(render_deaths(ctx, state))
+        html = render_deaths(ctx, state)
+        if html != state["html"]:       # only redraw on change, so the death flash plays once
+            state["html"] = html
+            root.set_content(html)
 
     draw()
     ui.timer(0.5, draw)
 
 
+def _ago(seconds: float) -> str:
+    m = int(seconds // 60)
+    if m < 1:
+        return "Just now"
+    if m < 60:
+        return f"{m}m ago"
+    h, m = divmod(m, 60)
+    if h < 24:
+        return f"{h}h {m}m ago"
+    return f"{h // 24}d ago"
+
+
 def render_deaths(ctx, state) -> str:
+    """Stream-friendly: the number scales with the window, nothing touches the edges, and the
+    buttons only show while the mouse is over the window (so a window capture stays clean)."""
     snap = ctx.engine.snapshot(datetime.now(), _game_running(ctx))
     count = snap["deaths"]
     if state["count"] != count:
         if state["count"] is not None and count > state["count"]:
             state["caption"] = random.choice(ctx.settings["captions"] or [""])
+            state["flash"] = time.monotonic() + 1.5   # flash only right after a death
         elif not state["caption"]:
             state["caption"] = random.choice(ctx.settings["captions"] or [""])
         state["count"] = count
-    char = snap["deaths_char"] or "No character yet"
-    ago = "—"
-    if snap["last_death"]:
-        ago = short((snap["now"] - snap["last_death"]).total_seconds()) + " ago"
-        if (snap["now"] - snap["last_death"]).days >= 1:
-            ago = f'{(snap["now"] - snap["last_death"]).days}d ago'
-    bar = ('<div class="bar"><span class="title gold">Death Counter</span><span style="flex:1"></span>'
-           '<a class="btn" onclick="emitEvent(\'tracker\')">Tracker</a></div>')
-    hero = (f'<div class="hero" style="background: radial-gradient(ellipse at 85% 20%, rgba(150,40,25,.28), transparent 60%), '
-            f'linear-gradient(90deg, rgba(12,10,8,.96), rgba(28,18,10,.9))">'
-            f'<div class="row"><span class="label">DEATHS</span><span class="grey" style="font-size:12px">'
-            f'<span class="hi">{esc(char)}</span> · this character</span></div>'
-            f'<div style="display:flex;align-items:center;gap:10px"><span class="big gold">{count}</span>{SKULL}</div>'
-            f'<div class="flav" style="overflow:hidden;text-overflow:ellipsis">{esc(state["caption"])}</div></div>')
+    char = snap["deaths_char"]
+    last = _ago((snap["now"] - snap["last_death"]).total_seconds()) if snap["last_death"] else "—"
+    flash = " flash" if time.monotonic() < state["flash"] else ""
+    pin_on = " on" if ctx.settings["keep_on_top"] else ""
+    tools = ('<div class="dc-tools">'
+             '<a class="btn" onclick="emitEvent(\'tracker\')" title="Show the Campaign Tracker">Tracker</a>'
+             f'<a class="btn{pin_on}" onclick="emitEvent(\'pin\')" title="Keep on top" aria-label="Keep on top">{PIN}</a></div>')
     chat = ""
     if ctx.settings["show_chat_strip"]:
-        chat = ('<div class="sec"><span class="st">Stream chat</span><span class="sr">viewers can ask</span>'
-                '<div style="display:flex;align-items:center;gap:8px"><span class="cin hi" style="border:1px solid #d9a35a;'
-                'background:rgba(217,163,90,.14);padding:1px 8px;font-weight:700">!deaths</span><span style="color:#8a6431">→</span>'
-                f'<span class="flav" style="flex:1;min-width:0;font-family:Cormorant,serif;font-style:italic;font-size:16px;color:#e2d6be;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'
-                f'{esc(char)} has fallen {count} times</span></div></div>')
-    foot = (f'<div class="foot"><span>This session <span class="neg">{snap["session_deaths"]}</span></span>'
-            f'<span>Last <span class="white">{ago}</span></span>'
-            f'<span class="dim"><span class="dot" style="background:{"#8fcc7a" if not snap["paused"] else "#7a6e5a"}"></span>Client.txt</span></div>')
-    return _wrap(bar + hero + chat + '<div style="flex:1"></div>' + foot)
+        chat = '<div class="dc-chat">Type <b>!deaths</b> in chat</div>'
+    body = (f'<div class="dc">{tools}'
+            '<div class="dc-label"><i></i><span>Deaths</span><i></i></div>'
+            f'<div class="dc-num gold{flash}">{count}</div>'
+            f'<div class="dc-char">{esc(char) if char else "No character yet"}</div>'
+            f'<div class="dc-cap">{esc(state["caption"])}</div>'
+            f'{chat}'
+            f'<div class="dc-foot"><span>This session <b class="neg">{snap["session_deaths"]}</b></span>'
+            f'<span class="sep"></span><span>Last death <b>{last}</b></span></div></div>')
+    return body
 
 
 # ---------------------------------------------------------------- Launcher
