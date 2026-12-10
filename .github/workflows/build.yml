@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -51,6 +53,7 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           name: Aspirant's Record ${{ github.ref_name }}
+          fail_on_unmatched_files: true
           body: |
             Download **AspirantsRecord.exe** below and run it. Installed copies update themselves.
             Reads Client.txt only. Never writes game files. Not affiliated with Grinding Gear Games.

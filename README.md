@@ -82,4 +82,4 @@ In `%APPDATA%\Aspirant's Record\`:
 
 ## Releasing (maintainers)
 
-Push a tag like `v0.1.1`. GitHub Actions runs the tests, builds the .exe with that version number and publishes it as a release here. Installed copies pick it up within 6 hours, or on their next start.
+On GitHub, **Releases → Draft a new release**, type a new tag like `v0.1.1` and click **Publish release** (or push that tag). GitHub Actions runs the tests, builds the .exe with that version number and attaches it to the release. Installed copies pick it up within 6 hours, or on their next start.
