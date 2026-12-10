@@ -88,4 +88,4 @@ The app doesn't ship any game art. To get key art behind the launcher, save an i
 
 ## Releasing (maintainers)
 
-On GitHub, **Releases → Draft a new release**, type a new tag like `v0.1.1` and click **Publish release** (or push that tag). GitHub Actions runs the tests, builds the .exe with that version number and attaches it to the release. Installed copies pick it up within 6 hours, or on their next start.
+Bump `__version__` in `aspirant/__init__.py` and push to main. GitHub Actions runs the tests, builds the .exe and publishes it as release `v<version>`. Installed copies see it on their next start (or within 6 hours) and show an **Update** button. Pushes that keep the same version only build; they don't release.
