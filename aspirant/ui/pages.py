@@ -228,7 +228,19 @@ def render_deaths(ctx, state) -> str:
 
 
 # ---------------------------------------------------------------- Launcher
+FIT_JS = """<script>
+(function () {
+  function fit() {
+    var s = Math.min(window.innerWidth / 640, window.innerHeight / 410);
+    document.documentElement.style.setProperty('--s', Math.max(0.5, s).toFixed(4));
+  }
+  window.addEventListener('resize', fit); window.addEventListener('load', fit); fit();
+})();
+</script>"""
+
+
 def launcher_page(ctx) -> None:
+    ui.add_head_html(FIT_JS)
     root = _page_shell()
     state = {"menu": False}
 
@@ -262,7 +274,7 @@ def launcher_page(ctx) -> None:
 def render_launcher(ctx, state) -> str:
     art_url = ctx.launcher_art()
     art = (f'<img class="art" src="{art_url}" alt=""><div class="shade"></div>' if art_url else '<div class="noart"></div>')
-    head = ('<div class="head"><div class="name gold">Aspirant’s Record</div><div class="rule"></div>'
+    head = ('<div class="head"><div class="name gold">Aspirant’s Record</div><div class="rule"><i></i><b></b><i></i></div>'
             '<div class="tag">Promise is cheap.<br>The record keeps score.</div></div>')
     picks = ('<div class="picks">'
              '<div class="pick off" title="The Main App is being built. It arrives in a later update.">'
@@ -290,8 +302,8 @@ def render_launcher(ctx, state) -> str:
     foot = ('<div class="lfoot">'
             '<span class="tick" onclick="emitEvent(\'tick\')" title="Skip this screen and open the Campaign Tracker straight away. '
             f'Use the tracker\'s home button to come back here."><span class="box">{box}</span>Auto-open my pick</span>'
-            f'<span style="flex:1"></span><span style="color:#5f5446;font-size:10px">Not affiliated with GGG{credit} · v{__version__}</span>{upd}'
+            f'<span style="flex:1"></span><span class="ver">Not affiliated with GGG{credit} · v{__version__}</span>{upd}'
             f'<a class="lbtn{" on" if state["menu"] else ""}" onclick="emitEvent(\'menu\')">Tools <span style="font-size:9px;color:#8a7350">▾</span></a>'
             '<a class="lbtn" onclick="emitEvent(\'settings\')" title="Opens the folder with settings.json. A Settings screen comes later.">Settings</a>'
             '</div>')
-    return f'<div class="ln">{art}{head}{picks}{menu}{foot}</div>'
+    return f'<div class="lnfit"><div class="ln">{art}<div class="frame"></div>{head}{picks}{menu}{foot}</div></div>'
