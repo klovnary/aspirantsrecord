@@ -57,7 +57,7 @@ jobs:
         shell: pwsh
         run: |
           $ng = python -c "import nicegui,os;print(os.path.dirname(nicegui.__file__))"
-          python -m PyInstaller --noconfirm --name AspirantsRecord --onefile --windowed --exclude-module pkg_resources --add-data "${ng};nicegui" --add-data "aspirant/assets;aspirant/assets" app.py
+          python -m PyInstaller --noconfirm --name AspirantsRecord --onefile --windowed --icon aspirant/assets/icon.ico --exclude-module pkg_resources --add-data "${ng};nicegui" --add-data "aspirant/assets;aspirant/assets" app.py
 
       - name: Upload exe
         uses: actions/upload-artifact@v4

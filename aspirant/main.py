@@ -117,6 +117,10 @@ def main() -> None:
         ctx.watcher.start()
 
     def quit_for_update():
+        # Come back exactly where you were: the same windows reopen after the swap.
+        if ctx.windows:
+            ctx.settings["resume"] = ctx.windows.open_windows()
+            ctx.settings.save()
         if ctx.watcher:
             ctx.watcher.stop()
             time.sleep(0.5)             # let the reader finish its current batch
@@ -148,7 +152,7 @@ def main() -> None:
 
     port = free_port()
     api = FastAPI()
-    ui.run_with(api, title="Aspirant's Record", dark=True, show_welcome_message=False, reconnect_timeout=10)
+    ui.run_with(api, title="Aspirant's Record", favicon=ASSETS / "icon.png", dark=True, show_welcome_message=False, reconnect_timeout=10)
     server = uvicorn.Server(uvicorn.Config(api, host="127.0.0.1", port=port, log_level="warning"))
     threading.Thread(target=server.run, daemon=True, name="ui-server").start()
     while not server.started:

@@ -153,8 +153,16 @@ class Updater:
             f'start "" "{exe}"\r\n'
             'del "%~f0"\r\n', encoding="utf-8")
         env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")   # the new exe unpacks fresh
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
-        subprocess.Popen(["cmd", "/c", str(bat)], env=env, creationflags=flags, close_fds=True)
+        # CREATE_NO_WINDOW gives cmd (and the ping/move it runs) a hidden console, so no terminal
+        # window flashes up. (DETACHED_PROCESS would make each of those open a visible one.)
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        si = None
+        if hasattr(subprocess, "STARTUPINFO"):
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            si.wShowWindow = 0                       # SW_HIDE
+        subprocess.Popen(["cmd", "/c", str(bat)], env=env, creationflags=flags, startupinfo=si, close_fds=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.on_quit()
 
     def _fail(self, new: Path, msg: str) -> None:

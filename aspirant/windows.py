@@ -6,7 +6,11 @@ import shutil
 import subprocess
 import sys
 import threading
+from pathlib import Path
 import webbrowser
+
+
+ICON = Path(__file__).parent / "assets" / "icon.ico"
 
 
 def ui_navigate(path: str) -> None:
@@ -54,16 +58,25 @@ class Windows:
         w.events.moved += remember_pos
         return w
 
+    def open_windows(self) -> list[str]:
+        """Which main windows are open, so an update can reopen the same ones."""
+        return [n for n, w in (("tracker", self.tracker), ("launcher", self.launcher)) if w] or ["tracker"]
+
     def run_main_loop(self) -> None:
-        """Opens the launcher (or the tracker, with "Auto-open my pick"). Blocks until every window is closed."""
-        direct = bool(self.ctx.settings["auto_open"])
+        """Opens the launcher (or the tracker, with "Auto-open my pick", or whatever was open before an
+        update). Blocks until every window is closed."""
+        resume = self.ctx.settings.data.pop("resume", None)
+        if resume is not None:
+            self.ctx.settings.save()
+        want = resume or (["tracker"] if self.ctx.settings["auto_open"] else ["launcher"])
+        direct = "tracker" in want
         if self.webview:
             try:
-                if direct:
+                if "tracker" in want:
                     self._open_tracker_window()
-                else:
+                if "launcher" in want:
                     self._open_launcher_window()
-                self.webview.start(private_mode=False)
+                self.webview.start(private_mode=False, icon=str(ICON))
                 return
             except Exception as exc:   # e.g. WebView2 runtime missing
                 print(f"pywebview could not start ({exc}); using a browser window instead.")
