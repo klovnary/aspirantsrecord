@@ -54,7 +54,8 @@ html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; s
 .zones { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 9px 6px; }
 /* Bottom-up list that wraps rows it can't fit into a hidden second column, so a row is
    either shown whole or not at all (never cut in half). Rows arrive newest first. */
-.zlist { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column-reverse; flex-wrap: wrap; align-content: flex-start; }
+.zlist { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column-reverse; flex-wrap: wrap; align-content: flex-start;
+         justify-content: flex-end; }   /* few zones: they sit at the top, right under the act line */
 .zlist > .z { width: 100%; box-sizing: border-box; }
 .zones .head { flex-shrink: 0; font-size: 11.5px; color: var(--dim); padding: 0 5px 4px; margin-bottom: 2px; display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); }
 .z { display: flex; align-items: center; gap: 8px; min-height: 25px; padding: 0 5px; font-size: 13.5px; flex-shrink: 0; }
@@ -69,7 +70,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; s
         font-size: 13px; color: var(--grey); background: #120d08; border-top: 1px solid var(--line); white-space: nowrap; }
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 4px; margin-right: 5px; }
 .msg { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start;
-       justify-content: center; gap: 6px; padding: 12px 16px; text-align: center; }
+       justify-content: flex-start; gap: 6px; padding: 18px 16px 12px; text-align: center; }
 .msg > div { width: 100%; }
 .msg .t1 { font-family: 'Cinzel', serif; font-size: 15px; color: var(--hi); }
 .msg .t2 { color: var(--grey); font-size: 13px; line-height: 1.45; }
@@ -136,7 +137,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; s
 .ln .menu .mi.later { opacity: .55; } .ln .menu .mi.later .n { color: #a9a9a9; }
 .ln .menu .go { font-size: 11px; color: #a08a5c; }
 /* Death Counter attached inside the tracker */
-.dpanel { position: relative; flex-shrink: 0; display: flex; align-items: center; gap: 12px; margin: 0 9px 8px; padding: 8px 12px 8px 14px;
+.dpanel { position: relative; flex-shrink: 0; display: flex; align-items: center; gap: 12px; margin: 8px 9px 0; padding: 8px 12px 8px 14px;
       border: 1px solid var(--line); background: radial-gradient(ellipse 60% 120% at 12% 50%, rgba(120,40,24,.22), transparent 70%), #110d09; }
 .dp-num { font-family: 'Cinzel', serif; font-weight: 700; font-size: 40px; line-height: 1; min-width: 38px; text-align: center;
       filter: drop-shadow(0 2px 2px rgba(0,0,0,.9)) drop-shadow(0 0 10px rgba(217,163,90,.2)); transition: filter .3s; }
@@ -146,8 +147,8 @@ html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; s
 /* The timer block and the Death Counter keep their full size. When the window gets short, the
    parts in between give way instead, in this order: the hint line, the "Act · zones" line,
    the zone list, the act strip, the waiting message (a small script measures the free room). */
-.dpanel { margin-top: auto; }
 html[data-nozones] .zones, html[data-nostrip] .strip, html[data-nomsg] .msg { display: none; }
+.ar > .foot { margin-top: auto; }   /* footer always on the bottom edge */
 html[data-short] .msg .t2.hint { display: none; }
 /* The zone you're in always fits whole: short windows drop the "Act · zones" line first. */
 html[data-short] .zones .head { display: none; }

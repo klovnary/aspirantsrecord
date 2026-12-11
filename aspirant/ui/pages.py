@@ -170,7 +170,7 @@ def render_tracker(ctx, state) -> str:
               '<span><span class="dot" style="background:#8fcc7a"></span>Live</span>')
     foot = (f'<div class="foot">{foot_left}<span>Loading {short(run["loading"])}</span>'
             f'<span>In towns {short(run["town"])}</span>{status}</div>')
-    return _wrap(bar + hero + strip + zone_block + panel + foot)
+    return _wrap(bar + hero + panel + strip + zone_block + foot)   # counter sits right under the timer
 
 
 POPOUT = ('<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">'
@@ -230,7 +230,7 @@ def _waiting(snap, panel: str = "") -> str:
     hero = ('<div class="hero"><div class="row"><span class="label">CAMPAIGN TIME</span>'
             '<span class="flav">The record keeps score.</span></div>'
             f'<div class="big gold">{clock(run["elapsed"]) if run and run["status"] == "complete" else "0:00:00"}</div></div>')
-    return hero + f'<div class="msg"><div class="t1">{title}</div><div class="t2{hint}">{body}</div>{extra}</div>' + panel + \
+    return hero + panel + f'<div class="msg"><div class="t1">{title}</div><div class="t2{hint}">{body}</div>{extra}</div>' + \
         '<div class="foot"><span><span class="dot" style="background:#7a6e5a"></span>Waiting</span></div>'
 
 
