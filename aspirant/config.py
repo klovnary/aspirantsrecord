@@ -23,8 +23,9 @@ def data_dir() -> Path:
 DEFAULTS = {
     "client_txt": "",                 # empty = find it automatically
     "keep_on_top": False,
-    "tracker": {"width": 360, "height": 340, "x": None, "y": None},
+    "tracker": {"width": 360, "height": 520, "x": None, "y": None},
     "deaths": {"width": 360, "height": 260, "x": None, "y": None, "open": False},
+    "deaths_mode": "attached",        # attached (inside the tracker) | window (its own window) | off
     "deaths_txt": True,               # write deaths.txt for an OBS text source
     "show_chat_strip": False,         # the "!deaths in chat" line (Twitch reply comes later, optional)
     "check_updates": True,            # look for a new version on GitHub (klovnary/aspirantsrecord)
@@ -81,9 +82,11 @@ class Settings:
     def __init__(self, path: Path | None = None):
         self.path = path or data_dir() / "settings.json"
         self.data = json.loads(json.dumps(DEFAULTS))
+        saved_keys = set(DEFAULTS)
         if self.path.exists():
             try:
                 saved = json.loads(self.path.read_text(encoding="utf-8"))
+                saved_keys = set(saved)
                 for k, v in saved.items():
                     if isinstance(v, dict) and isinstance(self.data.get(k), dict):
                         self.data[k].update(v)
@@ -91,6 +94,8 @@ class Settings:
                         self.data[k] = v
             except (OSError, ValueError):
                 pass                      # a broken settings file falls back to defaults
+        if "deaths_mode" not in saved_keys:   # older settings: an open counter window stays a window
+            self.data["deaths_mode"] = "window" if self.data["deaths"].get("open") else "attached"
         if self.data.get("captions") == _OLD_CAPTIONS:
             self.data["captions"] = list(DEFAULTS["captions"])
 

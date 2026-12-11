@@ -80,7 +80,7 @@ class Windows:
     def _open_tracker_window(self) -> None:
         self.tracker = self._make("tracker", "Campaign Tracker · Aspirant's Record", "/tracker", (300, 200))
         self.tracker.events.closed += self._tracker_closed
-        if self.ctx.settings["deaths"].get("open") and not self.deaths:
+        if self.ctx.settings["deaths_mode"] == "window" and not self.deaths:
             threading.Timer(1.0, self.open_deaths).start()
 
     def _tracker_closed(self) -> None:
@@ -116,28 +116,47 @@ class Windows:
             w, self.tracker = self.tracker, None
             threading.Timer(0.3, w.destroy).start()
 
-    def open_deaths(self) -> None:
-        self.ctx.settings["deaths"]["open"] = True
+    def _set_mode(self, mode: str) -> None:
+        self.ctx.settings["deaths_mode"] = mode
+        self.ctx.settings["deaths"]["open"] = mode == "window"
         self.ctx.settings.save()
+
+    def open_deaths(self) -> None:
+        """Pop the Death Counter out into its own window (the tracker drops its panel)."""
+        self._set_mode("window")
         if self.webview:
+            if self.deaths:
+                return
             self.deaths = self._make("deaths", "Death Counter · Aspirant's Record", "/deaths", (260, 150))
 
             def closed():
                 self.deaths = None
-                self.ctx.settings["deaths"]["open"] = False
-                self.ctx.settings.save()
+                if self.ctx.settings["deaths_mode"] == "window":
+                    self._set_mode("attached")      # closing the window puts it back in the tracker
 
             self.deaths.events.closed += closed
         else:
             self._browser("/deaths", self.ctx.settings["deaths"])
 
-    def toggle_deaths(self) -> None:
+    def attach_deaths(self) -> None:
+        """Window → back inside the Campaign Tracker."""
+        self._set_mode("attached")
         if self.webview and self.deaths:
-            self.deaths.destroy()
-        elif self.deaths_open and not self.webview:
-            return                      # browser fallback: the user closes that window themselves
+            w, self.deaths = self.deaths, None
+            threading.Timer(0.2, w.destroy).start()
+
+    def toggle_deaths(self) -> None:
+        """The tracker's Deaths button: show or hide the counter (wherever it lives)."""
+        mode = self.ctx.settings["deaths_mode"]
+        if mode == "window" or self.deaths:
+            self._set_mode("off")
+            if self.webview and self.deaths:
+                w, self.deaths = self.deaths, None
+                threading.Timer(0.2, w.destroy).start()
+        elif mode == "attached":
+            self._set_mode("off")
         else:
-            self.open_deaths()
+            self._set_mode("attached")
 
     def focus_tracker(self) -> None:
         if self.webview and not self.tracker:

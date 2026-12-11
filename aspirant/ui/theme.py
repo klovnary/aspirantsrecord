@@ -133,6 +133,26 @@ html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; s
 .ln .menu .mi .d { display: block; font-size: 10px; color: #8f8f8f; margin-top: 2px; }
 .ln .menu .mi.later { opacity: .55; } .ln .menu .mi.later .n { color: #a9a9a9; }
 .ln .menu .go { font-size: 11px; color: #a08a5c; }
+/* Death Counter attached inside the tracker */
+.dpanel { position: relative; flex-shrink: 0; display: flex; align-items: center; gap: 12px; margin: 0 9px 8px; padding: 8px 12px 8px 14px;
+      border: 1px solid var(--line); background: radial-gradient(ellipse 60% 120% at 12% 50%, rgba(120,40,24,.22), transparent 70%), #110d09; }
+.dp-num { font-family: 'Cinzel', serif; font-weight: 700; font-size: 40px; line-height: 1; min-width: 38px; text-align: center;
+      filter: drop-shadow(0 2px 2px rgba(0,0,0,.9)) drop-shadow(0 0 10px rgba(217,163,90,.2)); transition: filter .3s; }
+.dp-num.hot { filter: drop-shadow(0 0 12px rgba(224,122,100,.95)) drop-shadow(0 0 4px rgba(224,122,100,.9)); }
+.dp-mid { flex: 1; min-width: 0; padding-right: 16px; }
+html[data-short] .dpanel { display: none; }
+.fdeaths { display: none; } html[data-short] .fdeaths { display: inline; }
+.dp-label { font-family: 'Cinzel', serif; font-weight: 600; font-size: 11.5px; letter-spacing: 1.6px; color: var(--live); text-transform: uppercase;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dp-char { color: var(--hi); text-transform: none; letter-spacing: .5px; }
+.dp-cap { font-family: 'Cormorant', Georgia, serif; font-style: italic; font-weight: 600; font-size: 16.5px; line-height: 1.2; color: #f3ead6;
+      margin: 2px 0 3px; text-shadow: 0 1px 2px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dp-stats { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--grey); white-space: nowrap; }
+.dp-stats b { font-weight: 400; color: var(--text); } .dp-stats b.neg { color: var(--neg); }
+.dp-stats .sep { width: 3px; height: 3px; border-radius: 50%; background: #6b4d26; }
+.dp-pop { position: absolute; top: 5px; right: 5px; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center;
+      color: var(--dim); border: 1px solid transparent; cursor: pointer; }
+.dp-pop:hover { color: var(--hi); border-color: var(--bronze); background: #15110c; }
 /* Death Counter: sizes follow the window (vmin), with room around every edge.
    Main block and footer share one column, so they can never overlap. */
 .dc { position: relative; height: 100vh; box-sizing: border-box; padding: 5vmin 7vmin 4vmin; overflow: hidden;

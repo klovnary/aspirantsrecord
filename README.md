@@ -8,7 +8,7 @@ A desktop companion for Path of Exile 2. It reads the game's `Client.txt` log an
   - act strip (I–VI) with each act's difference from your last campaign
   - the current act's zones, with the zone you're in at the bottom
   - deaths, loading time and time in towns
-- **Death Counter** (its own window, opened with the tracker's **Deaths** button):
+- **Death Counter**, inside the tracker by default. Pop it out into its own window with the corner button (handy for a stream layout), and put it back with **Attach**. The tracker's **Deaths** button shows or hides it:
   - big count for your current character
   - a random caption on each death
   - this session's deaths and time since the last one
@@ -66,6 +66,7 @@ The app doesn't ship any game art. To get key art behind the launcher, save an i
 ### settings.json
 - `client_txt`: full path to `Client.txt` if it isn't found automatically.
 - `auto_open`: skip the launcher and open the Campaign Tracker (the launcher's tick box).
+- `deaths_mode`: `attached` (inside the tracker), `window` (its own window) or `off`.
 - `keep_on_top`: also toggled with the pin button in the tracker.
 - `captions`: the silly lines shown on each death. Edit freely.
 - `deaths_txt`: write `deaths.txt` for OBS (true/false).

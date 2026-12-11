@@ -37,7 +37,11 @@ ZOOM_JS = """<script>
 (function () {
   function fit() {
     var z = Math.min(window.innerWidth / 360, window.innerHeight / 300);
-    document.documentElement.style.setProperty('--z', Math.min(1.6, Math.max(0.7, z)).toFixed(4));
+    z = Math.min(1.6, Math.max(0.7, z));
+    var root = document.documentElement;
+    root.style.setProperty('--z', z.toFixed(4));
+    // Short window: the zone list matters more, so the attached Death Counter folds into the footer.
+    if (window.innerHeight / z < 430) root.setAttribute('data-short', ''); else root.removeAttribute('data-short');
   }
   window.addEventListener('resize', fit); window.addEventListener('load', fit); fit();
 })();
@@ -47,7 +51,7 @@ ZOOM_JS = """<script>
 def tracker_page(ctx) -> None:
     ui.add_head_html(ZOOM_JS)
     root = _page_shell()
-    state = {"act": None, "zone_seen": None}
+    state = {"act": None, "zone_seen": None, "deaths": {}}
 
     def on_act(e):
         act = e.args
@@ -56,6 +60,7 @@ def tracker_page(ctx) -> None:
 
     ui.on("act", on_act)
     ui.on("deaths", lambda: ctx.windows.toggle_deaths())
+    ui.on("popout", lambda: ctx.windows.open_deaths())
     ui.on("pin", lambda: ctx.windows.set_on_top(not ctx.settings["keep_on_top"]))
     ui.on("update", lambda: ctx.updater and ctx.updater.install())
     ui.on("home", lambda: ctx.windows.show_launcher())
@@ -71,10 +76,10 @@ def render_tracker(ctx, state) -> str:
     snap = ctx.engine.snapshot(datetime.now(), _game_running(ctx))
     run = snap["run"]
     pin_on = " on" if ctx.settings["keep_on_top"] else ""
-    deaths_on = " on" if ctx.windows.deaths_open else ""
+    deaths_on = " on" if (ctx.windows.deaths_open or ctx.settings["deaths_mode"] == "attached") else ""
     bar = (f'<div class="bar"><a class="btn" onclick="emitEvent(\'home\')" title="Back to the launcher" aria-label="Launcher">{HOME}</a>'
            f'<span class="title gold">Campaign Tracker</span><span style="flex:1"></span>{_update_btn(ctx)}'
-           f'<a class="btn{deaths_on}" onclick="emitEvent(\'deaths\')" title="Open or close the Death Counter">Deaths</a>'
+           f'<a class="btn{deaths_on}" onclick="emitEvent(\'deaths\')" title="Show or hide the Death Counter">Deaths</a>'
            f'<a class="btn{pin_on}" onclick="emitEvent(\'pin\')" title="Keep on top" aria-label="Keep on top">{PIN}</a></div>')
 
     w = ctx.watcher
@@ -87,7 +92,8 @@ def render_tracker(ctx, state) -> str:
                                     f'{pct}%<div class="progress"><div style="width:{pct}%"></div></div>'
                                     '<span class="dim">First start only. Earlier campaigns become your comparisons.</span>'))
     if not run or run["status"] != "live":
-        return _wrap(bar + _waiting(snap))
+        panel = _deaths_panel(ctx, state, snap) if _deaths_attached(ctx) else ""
+        return _wrap(bar + _waiting(snap, panel))
 
     # current zone change: snap the act strip back to the current act
     if state["zone_seen"] != run["zone"]:
@@ -138,12 +144,42 @@ def render_tracker(ctx, state) -> str:
             f'<span>{len(zones)} zone{"s" if len(zones) != 1 else ""}</span></div>')
     zone_block = f'<div class="zones">{head}<div class="zlist">{rows}</div></div>'
 
-    foot_left = "" if ctx.windows.deaths_open else f'<span>Deaths <span class="neg">{run["deaths"]}</span></span>'
+    attached = _deaths_attached(ctx)
+    panel = _deaths_panel(ctx, state, snap) if attached else ""
+    shown = attached or ctx.windows.deaths_open
+    readout = f'<span>Deaths <span class="neg">{run["deaths"]}</span></span>'
+    foot_left = readout if not shown else (f'<span class="fdeaths">Deaths <span class="neg">{run["deaths"]}</span></span>' if attached else "")
     status = ('<span><span class="dot" style="background:#7a6e5a"></span>Paused</span>' if paused else
               '<span><span class="dot" style="background:#8fcc7a"></span>Live</span>')
     foot = (f'<div class="foot">{foot_left}<span>Loading {short(run["loading"])}</span>'
             f'<span>In towns {short(run["town"])}</span>{status}</div>')
-    return _wrap(bar + hero + strip + zone_block + foot)
+    return _wrap(bar + hero + strip + zone_block + panel + foot)
+
+
+POPOUT = ('<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">'
+          '<path d="M7 1.5h3.5V5M10.5 1.5L6 6M9 7.5v3H1.5V3h3"/></svg>')
+
+
+def _deaths_panel(ctx, state, snap) -> str:
+    """The Death Counter inside the tracker. Pop it out into its own window with the corner button."""
+    count = snap["deaths"]
+    _death_tick(ctx, state["deaths"], count)
+    hot = " hot" if time.monotonic() < state["deaths"].get("flash", 0) else ""
+    last = _ago((snap["now"] - snap["last_death"]).total_seconds()) if snap["last_death"] else "—"
+    char = snap["deaths_char"]
+    return ('<div class="dpanel">'
+            f'<div class="dp-num gold{hot}">{count}</div>'
+            '<div class="dp-mid">'
+            f'<div class="dp-label">Deaths<span class="dp-char">{" · " + esc(char) if char else ""}</span></div>'
+            f'<div class="dp-cap">{esc(state["deaths"].get("caption", ""))}</div>'
+            f'<div class="dp-stats">Session <b class="neg">{snap["session_deaths"]}</b><span class="sep"></span>Last <b>{last}</b></div>'
+            '</div>'
+            f'<a class="dp-pop" onclick="emitEvent(\'popout\')" title="Pop out into its own window" aria-label="Pop out">{POPOUT}</a>'
+            '</div>')
+
+
+def _deaths_attached(ctx) -> bool:
+    return ctx.settings["deaths_mode"] == "attached" and not ctx.windows.deaths_open
 
 
 def _update_btn(ctx) -> str:
@@ -158,7 +194,7 @@ def _update_btn(ctx) -> str:
             f'title="Version {esc(u.latest)} is out. Click to update and restart.">Update</a>')
 
 
-def _waiting(snap) -> str:
+def _waiting(snap, panel: str = "") -> str:
     last = snap["last"]
     run = snap["run"]
     if run and run["status"] == "complete":
@@ -175,7 +211,7 @@ def _waiting(snap) -> str:
     hero = ('<div class="hero"><div class="row"><span class="label">CAMPAIGN TIME</span>'
             '<span class="flav">The record keeps score.</span></div>'
             f'<div class="big gold">{clock(run["elapsed"]) if run and run["status"] == "complete" else "0:00:00"}</div></div>')
-    return hero + f'<div class="msg"><div class="t1">{title}</div><div class="t2">{body}</div>{extra}</div>' + \
+    return hero + f'<div class="msg"><div class="t1">{title}</div><div class="t2">{body}</div>{extra}</div>' + panel + \
         '<div class="foot"><span><span class="dot" style="background:#7a6e5a"></span>Waiting</span></div>'
 
 
@@ -192,6 +228,7 @@ def deaths_page(ctx) -> None:
     root = _page_shell()
     state = {"count": None, "caption": "", "html": "", "flash": 0}
     ui.on("tracker", lambda: ctx.windows.focus_tracker())
+    ui.on("attach", lambda: ctx.windows.attach_deaths())
     ui.on("pin", lambda: ctx.windows.set_on_top(not ctx.settings["keep_on_top"]))
 
     def draw():
@@ -221,23 +258,29 @@ def _ago(seconds: float) -> str:
     return f"{h // 24}d ago"
 
 
+def _death_tick(ctx, state, count: int) -> None:
+    """New caption on every death (never the same twice in a row), and mark the moment for the flash."""
+    if state.get("count") != count:
+        if state.get("count") is not None and count > state["count"]:
+            state["caption"] = _new_caption(ctx, state.get("caption", ""))
+            state["flash"] = time.monotonic() + 1.5
+        elif not state.get("caption"):
+            state["caption"] = random.choice(ctx.settings["captions"] or [""])
+        state["count"] = count
+
+
 def render_deaths(ctx, state) -> str:
     """Stream-friendly: the number scales with the window, nothing touches the edges, and the
     buttons only show while the mouse is over the window (so a window capture stays clean)."""
     snap = ctx.engine.snapshot(datetime.now(), _game_running(ctx))
     count = snap["deaths"]
-    if state["count"] != count:
-        if state["count"] is not None and count > state["count"]:
-            state["caption"] = _new_caption(ctx, state["caption"])
-            state["flash"] = time.monotonic() + 1.5   # flash only right after a death
-        elif not state["caption"]:
-            state["caption"] = random.choice(ctx.settings["captions"] or [""])
-        state["count"] = count
+    _death_tick(ctx, state, count)
     char = snap["deaths_char"]
     last = _ago((snap["now"] - snap["last_death"]).total_seconds()) if snap["last_death"] else "—"
     flash = " flash" if time.monotonic() < state["flash"] else ""
     pin_on = " on" if ctx.settings["keep_on_top"] else ""
     tools = ('<div class="dc-tools">'
+             '<a class="btn" onclick="emitEvent(\'attach\')" title="Put the counter back inside the Campaign Tracker">Attach</a>'
              '<a class="btn" onclick="emitEvent(\'tracker\')" title="Show the Campaign Tracker">Tracker</a>'
              f'<a class="btn{pin_on}" onclick="emitEvent(\'pin\')" title="Keep on top" aria-label="Keep on top">{PIN}</a></div>')
     chat = ""
