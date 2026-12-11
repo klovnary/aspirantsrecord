@@ -68,7 +68,9 @@ html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; s
 .foot { height: 28px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px;
         font-size: 13px; color: var(--grey); background: #120d08; border-top: 1px solid var(--line); white-space: nowrap; }
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 4px; margin-right: 5px; }
-.msg { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 16px; text-align: center; }
+.msg { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start;
+       justify-content: center; gap: 6px; padding: 12px 16px; text-align: center; }
+.msg > div { width: 100%; }
 .msg .t1 { font-family: 'Cinzel', serif; font-size: 15px; color: var(--hi); }
 .msg .t2 { color: var(--grey); font-size: 13px; line-height: 1.45; }
 .progress { width: 80%; height: 4px; background: #241b10; } .progress > div { height: 100%; background: var(--live); }
@@ -141,13 +143,13 @@ html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; s
 .dp-num.hot { filter: drop-shadow(0 0 12px rgba(224,122,100,.95)) drop-shadow(0 0 4px rgba(224,122,100,.9)); }
 .dp-mid { flex: 1; min-width: 0; padding-right: 16px; }
 /* Short windows keep the Death Counter, just slimmer (only the Deaths button hides it). */
-html[data-short] .dpanel { gap: 10px; padding: 4px 10px 4px 12px; margin-bottom: 6px; }
-html[data-short] .dp-num { font-size: 28px; min-width: 28px; }
-html[data-short] .dp-cap { font-size: 15px; margin: 1px 0 0; }
-html[data-short] .dp-stats { display: none; }
+/* The timer block and the Death Counter keep their full size. When the window gets short, the
+   parts in between give way instead, in this order: the hint line, the "Act · zones" line,
+   the zone list, the act strip, the waiting message (a small script measures the free room). */
+.dpanel { margin-top: auto; }
+html[data-nozones] .zones, html[data-nostrip] .strip, html[data-nomsg] .msg { display: none; }
 html[data-short] .msg .t2.hint { display: none; }
 /* The zone you're in always fits whole: short windows drop the "Act · zones" line first. */
-.zones { min-height: 40px; }
 html[data-short] .zones .head { display: none; }
 html[data-short] .zones { padding: 5px 9px 4px; }
 .dp-label { font-family: 'Cinzel', serif; font-weight: 600; font-size: 11.5px; letter-spacing: 1.6px; color: var(--live); text-transform: uppercase;

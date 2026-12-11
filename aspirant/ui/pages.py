@@ -35,15 +35,32 @@ def _game_running(ctx) -> bool:
 # ---------------------------------------------------------------- Campaign Tracker
 ZOOM_JS = """<script>
 (function () {
+  var root = document.documentElement;
+  function flag(name, on) { if (on) root.setAttribute(name, ''); else root.removeAttribute(name); }
   function fit() {
-    var z = Math.min(window.innerWidth / 360, window.innerHeight / 312);
-    z = Math.min(1.6, Math.max(0.7, z));
-    var root = document.documentElement;
+    // Zoom the 360px-wide layout to the window. The height term only kicks in for very short
+    // windows, so the timer block and the Death Counter always fit at full size.
+    var z = Math.min(window.innerWidth / 360, window.innerHeight / 268);
+    z = Math.min(1.6, Math.max(0.6, z));
     root.style.setProperty('--z', z.toFixed(4));
-    // Short window: the zone list matters more, so the attached Death Counter folds into the footer.
-    if (window.innerHeight / z < 430) root.setAttribute('data-short', ''); else root.removeAttribute('data-short');
+    flag('data-short', window.innerHeight / z < 430);
+    room();
+  }
+  var stripH = 52;
+  function room() {
+    var ar = document.querySelector('.ar');
+    if (!ar) return;
+    function h(sel) { var e = ar.querySelector(':scope > ' + sel); return e ? e.offsetHeight : 0; }
+    var strip = ar.querySelector(':scope > .strip');
+    if (strip && strip.offsetHeight) stripH = strip.offsetHeight;
+    var free = ar.clientHeight - h('.bar') - h('.hero') - h('.dpanel') - h('.foot');
+    var hasStrip = !!strip, hasZones = !!ar.querySelector(':scope > .zones'), hasMsg = !!ar.querySelector(':scope > .msg');
+    flag('data-nozones', hasZones && free - (hasStrip ? stripH : 0) < 44);
+    flag('data-nostrip', hasStrip && free < stripH);
+    flag('data-nomsg', hasMsg && free < 52);
   }
   window.addEventListener('resize', fit); window.addEventListener('load', fit); fit();
+  new MutationObserver(room).observe(document.documentElement, { childList: true, subtree: true });
 })();
 </script>"""
 
