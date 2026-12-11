@@ -51,13 +51,17 @@ ZOOM_JS = """<script>
     var ar = document.querySelector('.ar');
     if (!ar) return;
     function h(sel) { var e = ar.querySelector(':scope > ' + sel); return e ? e.offsetHeight : 0; }
+    flag('data-compact', false);       // measure the timer and counter at their normal size
     var strip = ar.querySelector(':scope > .strip');
     if (strip && strip.offsetHeight) stripH = strip.offsetHeight;
     var free = ar.clientHeight - h('.bar') - h('.hero') - h('.dpanel') - h('.foot');
     var hasStrip = !!strip, hasZones = !!ar.querySelector(':scope > .zones'), hasMsg = !!ar.querySelector(':scope > .msg');
     flag('data-nozones', hasZones && free - (hasStrip ? stripH : 0) < 44);
     flag('data-nostrip', hasStrip && free < stripH);
-    flag('data-nomsg', hasMsg && free < 52);
+    var noZones = hasZones && free - (hasStrip ? stripH : 0) < 44, noMsg = hasMsg && free < 120;
+    flag('data-nomsg', noMsg);
+    // Nothing left between them: the timer and the Death Counter grow into the free room.
+    flag('data-compact', noZones || noMsg);
   }
   window.addEventListener('resize', fit); window.addEventListener('load', fit); fit();
   new MutationObserver(room).observe(document.documentElement, { childList: true, subtree: true });

@@ -149,6 +149,15 @@ html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; s
    the zone list, the act strip, the waiting message (a small script measures the free room). */
 html[data-nozones] .zones, html[data-nostrip] .strip, html[data-nomsg] .msg { display: none; }
 .ar > .foot { margin-top: auto; }   /* footer always on the bottom edge */
+/* Compact (small window, nothing between the timer and the counter): both boxes share the
+   spare height and their numbers grow with it, capped by the width so nothing overflows. */
+html[data-compact] .ar > .hero { flex: 3 1 0; min-height: 96px; container-type: size; display: flex; flex-direction: column; justify-content: center; }
+html[data-compact] .hero .big { font-size: clamp(40px, min(calc((100cqh - 52px) / 1.15), 21cqw), 130px); }
+html[data-compact] .ar > .dpanel { flex: 2 1 0; min-height: 70px; container-type: size; margin-bottom: 8px; }
+html[data-compact] .dp-num { font-size: clamp(40px, min(calc(100cqh - 20px), 30cqw), 120px); min-width: 1ch; }
+html[data-compact] .dp-label { font-size: clamp(11.5px, 13cqh, 17px); }
+html[data-compact] .dp-cap { font-size: clamp(16.5px, 21cqh, 28px); }
+html[data-compact] .dp-stats { font-size: clamp(12px, 12cqh, 16px); }
 html[data-short] .msg .t2.hint { display: none; }
 /* The zone you're in always fits whole: short windows drop the "Act · zones" line first. */
 html[data-short] .zones .head { display: none; }
