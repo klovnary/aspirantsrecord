@@ -140,8 +140,16 @@ html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; s
       filter: drop-shadow(0 2px 2px rgba(0,0,0,.9)) drop-shadow(0 0 10px rgba(217,163,90,.2)); transition: filter .3s; }
 .dp-num.hot { filter: drop-shadow(0 0 12px rgba(224,122,100,.95)) drop-shadow(0 0 4px rgba(224,122,100,.9)); }
 .dp-mid { flex: 1; min-width: 0; padding-right: 16px; }
-html[data-short] .dpanel { display: none; }
-.fdeaths { display: none; } html[data-short] .fdeaths { display: inline; }
+/* Short windows keep the Death Counter, just slimmer (only the Deaths button hides it). */
+html[data-short] .dpanel { gap: 10px; padding: 4px 10px 4px 12px; margin-bottom: 6px; }
+html[data-short] .dp-num { font-size: 28px; min-width: 28px; }
+html[data-short] .dp-cap { font-size: 15px; margin: 1px 0 0; }
+html[data-short] .dp-stats { display: none; }
+html[data-short] .msg .t2.hint { display: none; }
+/* The zone you're in always fits whole: short windows drop the "Act · zones" line first. */
+.zones { min-height: 40px; }
+html[data-short] .zones .head { display: none; }
+html[data-short] .zones { padding: 5px 9px 4px; }
 .dp-label { font-family: 'Cinzel', serif; font-weight: 600; font-size: 11.5px; letter-spacing: 1.6px; color: var(--live); text-transform: uppercase;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dp-char { color: var(--hi); text-transform: none; letter-spacing: .5px; }

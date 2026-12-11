@@ -36,7 +36,7 @@ def _game_running(ctx) -> bool:
 ZOOM_JS = """<script>
 (function () {
   function fit() {
-    var z = Math.min(window.innerWidth / 360, window.innerHeight / 300);
+    var z = Math.min(window.innerWidth / 360, window.innerHeight / 312);
     z = Math.min(1.6, Math.max(0.7, z));
     var root = document.documentElement;
     root.style.setProperty('--z', z.toFixed(4));
@@ -148,7 +148,7 @@ def render_tracker(ctx, state) -> str:
     panel = _deaths_panel(ctx, state, snap) if attached else ""
     shown = attached or ctx.windows.deaths_open
     readout = f'<span>Deaths <span class="neg">{run["deaths"]}</span></span>'
-    foot_left = readout if not shown else (f'<span class="fdeaths">Deaths <span class="neg">{run["deaths"]}</span></span>' if attached else "")
+    foot_left = "" if shown else readout
     status = ('<span><span class="dot" style="background:#7a6e5a"></span>Paused</span>' if paused else
               '<span><span class="dot" style="background:#8fcc7a"></span>Live</span>')
     foot = (f'<div class="foot">{foot_left}<span>Loading {short(run["loading"])}</span>'
@@ -197,6 +197,7 @@ def _update_btn(ctx) -> str:
 def _waiting(snap, panel: str = "") -> str:
     last = snap["last"]
     run = snap["run"]
+    hint = ""
     if run and run["status"] == "complete":
         vs = ""
         if last:
@@ -205,13 +206,14 @@ def _waiting(snap, panel: str = "") -> str:
         title, body = "Campaign complete", f'{esc(run["character"])} · <span class="hi">{clock(run["elapsed"])}</span>{vs}'
     else:
         title, body = "Waiting for a new character", "The timer starts when a new character enters The Riverbank."
+        hint = " hint"
     extra = ""
     if last:
         extra = f'<div class="t2 dim">Last campaign: {esc(last["character"])} · {clock(last["total"])}</div>'
     hero = ('<div class="hero"><div class="row"><span class="label">CAMPAIGN TIME</span>'
             '<span class="flav">The record keeps score.</span></div>'
             f'<div class="big gold">{clock(run["elapsed"]) if run and run["status"] == "complete" else "0:00:00"}</div></div>')
-    return hero + f'<div class="msg"><div class="t1">{title}</div><div class="t2">{body}</div>{extra}</div>' + panel + \
+    return hero + f'<div class="msg"><div class="t1">{title}</div><div class="t2{hint}">{body}</div>{extra}</div>' + panel + \
         '<div class="foot"><span><span class="dot" style="background:#7a6e5a"></span>Waiting</span></div>'
 
 
