@@ -3,7 +3,7 @@
 Only talks to GitHub (api.github.com and its download host). Never to GGG.
 
 How it works:
-- On start, then every minute, it asks github.com which tag /releases/latest points to
+- On start, then every 15 seconds, it asks github.com which tag /releases/latest points to
   (one tiny request, not GitHub's rate-limited API). Only when that tag is newer does it
   call the API once to get the download.
 - If its version is newer than ours, the tracker shows an "Update" button.
@@ -32,7 +32,7 @@ from . import __version__
 REPO = "klovnary/aspirantsrecord"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 ASSET = "AspirantsRecord.exe"
-EVERY = 60
+EVERY = 15
 LATEST_PAGE = f"https://github.com/{REPO}/releases/latest"
 
 
