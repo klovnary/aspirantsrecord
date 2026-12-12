@@ -41,6 +41,15 @@ class Store:
             self.db.commit()
 
     # ---- deaths (primary key makes re-reading the log harmless)
+    def reset_for_reread(self) -> None:
+        """Forget everything worked out from the log, so it's read again from the top.
+        Used when an update changes how the log is understood. Settings are untouched."""
+        with self.lock:
+            for t in ("runs", "visits", "deaths"):
+                self.db.execute(f"DELETE FROM {t}")
+            self.db.execute("DELETE FROM meta WHERE key IN ('offset','live_run','current_char')")
+            self.db.commit()
+
     def add_death(self, character: str, ts: datetime, area_id: str) -> None:
         with self.lock:
             self.db.execute("INSERT OR IGNORE INTO deaths VALUES (?,?,?)", (character, ts.isoformat(), area_id))

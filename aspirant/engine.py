@@ -145,6 +145,7 @@ class Engine:
         self.last_event: datetime | None = None
         self._pending: tuple[str, int, datetime] | None = None
         self._candidate: tuple[int, datetime] | None = None
+        self._last_level: dict[str, datetime] = {}
         self.on_death = []                  # callbacks(name, total)
         self.on_run_finished = []           # callbacks(run)
 
@@ -231,7 +232,10 @@ class Engine:
             r.status = "complete"
             self._finish(r)
             return
-        r.visits.append(Visit(area_id=area_id, name=ev.name, act=areas.act_of(area_id),
+        # League and side areas (Conquerors_…, Abyss_…, trials) have no act of their own:
+        # their time belongs to the act you're in.
+        act = areas.act_of(area_id) or next((v.act for v in reversed(r.visits) if v.act), None)
+        r.visits.append(Visit(area_id=area_id, name=ev.name, act=act,
                               area_level=area_level, arrived=ev.ts, left=None, loading=loading,
                               elapsed_at_arrival=r.elapsed(ev.ts)))
 
@@ -241,13 +245,19 @@ class Engine:
         r = self.run
         if not r or r.status != "live":
             return
-        if self._candidate:
-            idx, ts = self._candidate
-            if ev.name != r.character and ev.level <= 3:
-                self._split_new_run(idx, ts, ev)
+        if r.character and ev.name != r.character and ev.level <= 3:
+            # A brand-new character is levelling. Its run began at the first Riverbank entry
+            # after the old character last levelled (deaths respawn you there too, so the first one).
+            since = self._last_level.get(r.character, r.start)
+            starts = [i for i, v in enumerate(r.visits)
+                      if i > 0 and v.arrived >= since and areas.is_campaign_start(v.area_id, v.area_level)]
+            if starts:
+                self._last_level[ev.name] = ev.ts
+                self._split_new_run(starts[0], r.visits[starts[0]].arrived, ev)
                 return
-            if ev.name == r.character:
-                self._candidate = None
+        if self._candidate and ev.name == r.character:
+            self._candidate = None
+        self._last_level[ev.name] = ev.ts
         if r.character is None:
             r.character, r.char_class, r.level = ev.name, ev.char_class, ev.level
         elif ev.name == r.character:

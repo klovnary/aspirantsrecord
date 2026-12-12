@@ -73,3 +73,42 @@ def test_new_character_splits_off_a_new_run():
     feed(e, zone("10:30:00", "10:30:01", "G1_1", "The Riverbank", 1))       # a fresh character starts
     feed(e, [L("10:31:00", "[INFO Client 1] : Fresh (Witch) is now level 2")])
     assert e.run.character == "Fresh" and len(e.run.visits) == 1
+
+
+def test_second_new_character_takes_over_the_run():
+    """1.0 launch: make a character, level once, delete it, make another. The new one's run
+    starts at its first Riverbank entry, and its zones keep counting past level 3."""
+    from aspirant.parser import parse_line
+    from aspirant.engine import Engine
+    lines = [
+        '2026/12/11 13:03:32 1 a [DEBUG Client 1] Generating level 1 area "G1_1" with seed 1',
+        '2026/12/11 13:03:33 1 a [INFO Client 1] [SCENE] Set Source [The Riverbank]',
+        '2026/12/11 13:06:37 1 a [INFO Client 1] : ShadowMule (Shadow) is now level 2',
+        '2026/12/11 13:07:07 1 a [DEBUG Client 1] Generating level 15 area "G1_town" with seed 1',
+        '2026/12/11 13:07:08 1 a [INFO Client 1] [SCENE] Set Source [Clearfell Encampment]',
+        '2026/12/11 13:09:51 1 a [DEBUG Client 1] Generating level 1 area "G1_1" with seed 2',
+        '2026/12/11 13:09:51 1 a [INFO Client 1] [SCENE] Set Source [The Riverbank]',
+        '2026/12/11 13:12:14 1 a [INFO Client 1] : PackWalker has been slain.',
+        '2026/12/11 13:12:16 1 a [DEBUG Client 1] Generating level 1 area "G1_1" with seed 2',
+        '2026/12/11 13:12:16 1 a [INFO Client 1] [SCENE] Set Source [The Riverbank]',
+        '2026/12/11 13:13:15 1 a [INFO Client 1] : PackWalker (Huntress) is now level 2',
+        '2026/12/11 13:16:04 1 a [DEBUG Client 1] Generating level 2 area "G1_2" with seed 3',
+        '2026/12/11 13:16:05 1 a [INFO Client 1] [SCENE] Set Source [Clearfell]',
+        '2026/12/11 13:19:39 1 a [INFO Client 1] [SCENE] Set Source [Act 1]',
+        '2026/12/11 13:19:40 1 a [INFO Client 1] [SCENE] Set Source [Clearfell]',
+        '2026/12/11 13:30:00 1 a [INFO Client 1] : PackWalker (Huntress) is now level 5',
+        '2026/12/11 13:31:26 1 a [DEBUG Client 1] Generating level 4 area "Conquerors_ForestCamp" with seed 4',
+        '2026/12/11 13:31:27 1 a [INFO Client 1] [SCENE] Set Source [Forest Outpost]',
+        '2026/12/11 13:40:00 1 a [DEBUG Client 1] Generating level 4 area "G1_4" with seed 5',
+        '2026/12/11 13:40:01 1 a [INFO Client 1] [SCENE] Set Source [The Grelwood]',
+    ]
+    e = Engine()
+    for ln in lines:
+        ev = parse_line(ln)
+        if ev:
+            e.feed(ev)
+    r = e.run
+    assert r.character == "PackWalker" and not r.away
+    assert r.start.strftime("%H:%M:%S") == "13:09:51"
+    assert [v.name for v in r.visits] == ["The Riverbank", "The Riverbank", "Clearfell", "Forest Outpost", "The Grelwood"]
+    assert r.visits[3].act == "I"        # league area counts toward the act you're in
