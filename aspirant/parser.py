@@ -12,7 +12,7 @@ from datetime import datetime
 
 # 2024/12/06 15:43:17 9063968 3ef2336d [INFO Client 39860] : Klovnery (Monk) is now level 2
 _PREFIX = re.compile(r"^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}) ")
-_GENERATING = re.compile(r'\] Generating level (\d+) area "([^"]+)"')
+_GENERATING = re.compile(r'\] Generating level (\d+) area "([^"]+)"(?: with seed (\d+))?')
 _SCENE = re.compile(r"\] \[SCENE\] Set Source \[([^\]]*)\]\s*$")
 _LEVEL = re.compile(r"\] : (\S+) \(([^)]+)\) is now level (\d+)\s*$")
 _SLAIN = re.compile(r"\] : (\S+) has been slain\.\s*$")
@@ -29,6 +29,7 @@ class Event:
     name: str = ""       # scene name, or character name
     char_class: str = ""
     level: int = 0
+    seed: int = 0        # same map instance = same seed (portalling back in)
 
 
 def parse_ts(text: str) -> datetime:
@@ -44,7 +45,8 @@ def parse_line(line: str) -> Event | None:
     if "Generating level" in line:
         g = _GENERATING.search(line)
         if g:
-            return Event("generating", ts, area_id=g.group(2), area_level=int(g.group(1)))
+            return Event("generating", ts, area_id=g.group(2), area_level=int(g.group(1)),
+                         seed=int(g.group(3) or 0))
     if "[SCENE] Set Source" in line:
         s = _SCENE.search(line)
         if s and s.group(1) not in ("(null)", "(unknown)", ""):

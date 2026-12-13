@@ -50,6 +50,9 @@ html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; s
 .cell .d { font-size: 12px; line-height: 1.3; }
 .cell.live { border-color: var(--live); background: rgba(217,163,90,.14); }
 .cell.sel { box-shadow: inset 0 0 0 1px var(--hi); }
+.cell.future-free { cursor: default; } .cell.future-free:hover { border-color: var(--line); }
+.z .tier { font-size: 11.5px; color: var(--dim); margin-left: 4px; }
+.z.here .tier { font-family: 'DejaVu Sans', sans-serif; color: var(--live); }
 .cell.future { cursor: default; } .cell.future .n, .cell.future .d { color: var(--dim); }
 .zones { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 9px 6px; }
 /* Bottom-up list that wraps rows it can't fit into a hidden second column, so a row is

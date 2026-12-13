@@ -112,3 +112,37 @@ def test_second_new_character_takes_over_the_run():
     assert r.start.strftime("%H:%M:%S") == "13:09:51"
     assert [v.name for v in r.visits] == ["The Riverbank", "The Riverbank", "Clearfell", "Forest Outpost", "The Grelwood"]
     assert r.visits[3].act == "I"        # league area counts toward the act you're in
+
+
+def test_maps_count_time_inside_only_and_merge_portals():
+    from aspirant.parser import parse_line
+    from aspirant.engine import Engine
+    from aspirant import areas
+    L = lambda t, rest: f"2026/12/12 {t} 1 a [INFO Client 1] {rest}"
+    lines = [
+        L("14:00:00", ': PackWalker (Spirit Walker) is now level 65'),
+        L("14:04:53", 'Generating level 65 area "HideoutChaos" with seed 1'),
+        L("14:04:53", '[SCENE] Set Source [Chaos Hideout]'),
+        L("14:25:29", 'Generating level 65 area "MapOrnateChambers" with seed 871127886'),
+        L("14:25:29", '[SCENE] Set Source [Ornate Chambers]'),
+        L("14:29:23", ': PackWalker has been slain.'),
+        L("14:30:34", 'Generating level 65 area "HideoutChaos" with seed 1'),       # 5:05 inside
+        L("14:30:34", '[SCENE] Set Source [Chaos Hideout]'),
+        L("14:37:04", '[SCENE] Set Source [Atlas]'),                                 # world map: ignored
+        L("14:37:15", 'Generating level 65 area "MapOrnateChambers" with seed 871127886'),
+        L("14:37:15", '[SCENE] Set Source [Ornate Chambers]'),                       # same seed: same map
+        L("14:37:17", 'Generating level 65 area "HideoutChaos" with seed 1'),       # +0:02
+        L("14:37:17", '[SCENE] Set Source [Chaos Hideout]'),
+        L("14:37:34", 'Generating level 70 area "MapBackwash" with seed 5'),
+        L("14:37:34", '[SCENE] Set Source [Backwash]'),
+        L("14:43:22", 'Generating level 65 area "HideoutChaos" with seed 1'),
+    ]
+    e = Engine()
+    for ln in lines:
+        ev = parse_line(ln)
+        if ev:
+            e.feed(ev)
+    a, b = e.maps
+    assert (a.name, a.seconds, a.deaths, a.entries) == ("Ornate Chambers", 307.0, 1, 2)
+    assert (b.name, b.seconds, areas.map_tier(b.area_id, b.level)) == ("Backwash", 348.0, "T6")
+    assert areas.map_tier("MapUberBoss_Monolith", 74) == "Boss"

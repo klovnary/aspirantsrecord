@@ -129,6 +129,40 @@ class Run:
                       "afk_since": p(d.get("afk_since")), "visits": visits})
 
 
+@dataclass
+class MapRun:
+    """One map: from first entry until you open a different map. Portalling back in (same seed)
+    keeps adding to it; time in your hideout or town between portals doesn't count."""
+    key: str                 # area_id:seed
+    area_id: str
+    name: str
+    level: int
+    character: str | None
+    start: datetime
+    seconds: float = 0.0
+    deaths: int = 0
+    entries: int = 1
+    in_since: datetime | None = None    # set while you're inside it
+    idle: float = 0.0                   # AFK / log silence during the current stay
+
+    def time(self, now: datetime | None = None) -> float:
+        live = 0.0
+        if self.in_since and now:
+            live = max(0.0, (now - self.in_since).total_seconds() - self.idle)
+        return self.seconds + live
+
+    def to_dict(self) -> dict:
+        d = asdict(self)
+        d["start"] = self.start.isoformat()
+        d["in_since"] = self.in_since.isoformat() if self.in_since else None
+        return d
+
+    @staticmethod
+    def from_dict(d: dict) -> "MapRun":
+        p = lambda s: datetime.fromisoformat(s) if s else None
+        return MapRun(**{**d, "start": p(d["start"]), "in_since": p(d.get("in_since"))})
+
+
 class Engine:
     def __init__(self, store=None):
         self.store = store
@@ -146,6 +180,11 @@ class Engine:
         self._pending: tuple[str, int, datetime] | None = None
         self._candidate: tuple[int, datetime] | None = None
         self._last_level: dict[str, datetime] = {}
+        self._map_afk: datetime | None = None
+        self._seed = 0
+        self.last_map_exit: datetime | None = None
+        self.maps: list[MapRun] = []         # recent maps, newest last (the store keeps them all)
+        self.map_cur: MapRun | None = None
         self.on_death = []                  # callbacks(name, total)
         self.on_run_finished = []           # callbacks(run)
 
@@ -162,11 +201,20 @@ class Engine:
                     cur = r.current()
                     if cur and cur.left is None:
                         cur.idle += gap
+            m = self.map_cur
+            if m and m.in_since and self.last_event and ev.kind != "opening":
+                gap = (ev.ts - self.last_event).total_seconds()
+                if gap > self.GAP:
+                    m.idle += gap
             getattr(self, "_on_" + ev.kind)(ev)
             self.last_event = ev.ts
             self.version += 1
 
     def _end_afk(self, ts: datetime) -> None:
+        m = self.map_cur
+        if m and m.in_since and self._map_afk:
+            m.idle += max(0.0, (ts - self._map_afk).total_seconds())
+        self._map_afk = None
         r = self.run
         if r and r.afk_since:
             d = max(0.0, (ts - r.afk_since).total_seconds())
@@ -177,17 +225,19 @@ class Engine:
             r.afk_since = None
 
     def _on_afk(self, ev: Event) -> None:
-        r = self.run
-        if not r or r.status != "live":
-            return
-        if ev.level and not r.afk_since:
-            r.afk_since = ev.ts
-        elif not ev.level:
+        if not ev.level:
             self._end_afk(ev.ts)
+            return
+        if self.map_cur and self.map_cur.in_since and not self._map_afk:
+            self._map_afk = ev.ts
+        r = self.run
+        if r and r.status == "live" and not r.afk_since:
+            r.afk_since = ev.ts
 
     def _on_opening(self, ev: Event) -> None:
         if self.last_event:
             self._end_afk(self.last_event)
+            self._leave_map(self.last_event)
         self.session_deaths = 0
         self._pending = None
         r = self.run
@@ -199,6 +249,8 @@ class Engine:
 
     def _on_generating(self, ev: Event) -> None:
         self._end_afk(ev.ts)
+        self._leave_map(ev.ts)
+        self._seed = ev.seed
         r = self.run
         if r and r.status == "live":
             cur = r.current()
@@ -212,6 +264,7 @@ class Engine:
         area_id, area_level, gen_ts = self._pending
         self._pending = None
         loading = max(0.0, (ev.ts - gen_ts).total_seconds())
+        self._enter_area(area_id, area_level, ev)
 
         if areas.is_campaign_start(area_id, area_level):
             if not self.run or self.run.status != "live":
@@ -279,10 +332,42 @@ class Engine:
         self.last_death = ev.ts
         if r and r.status == "live" and ev.name == r.character:
             r.deaths += 1
+        if self.map_cur and self.map_cur.in_since:
+            self.map_cur.deaths += 1
         if self.store:
             self.store.add_death(ev.name, ev.ts, r.current().area_id if r and r.current() else "")
         for cb in self.on_death:
             cb(ev.name, self.deaths[ev.name])
+
+    # ------------------------------------------------------------------ maps
+    def _enter_area(self, area_id: str, area_level: int, ev: Event) -> None:
+        m = self.map_cur
+        if areas.is_map(area_id):
+            key = f"{area_id}:{self._seed}"
+            if m and m.key == key:
+                m.entries += 1                          # portalled back into the same map
+            else:
+                if m and self.store:
+                    self.store.save_map(m)              # the previous map is done
+                m = MapRun(key=key, area_id=area_id, name=ev.name, level=area_level,
+                           character=self.current_char, start=ev.ts)
+                self.maps.append(m)
+                del self.maps[:-200]
+                self.map_cur = m
+            m.in_since, m.idle = ev.ts, 0.0
+        elif m and not areas.is_town(area_id) and not areas.is_hideout(area_id) \
+                and areas.act_of(area_id) is None and m.character == self.current_char \
+                and self.last_map_exit and (ev.ts - self.last_map_exit).total_seconds() < 120:
+            m.in_since, m.idle = ev.ts, 0.0             # a league area opened from inside the map
+        if m and self.store:
+            self.store.save_map(m)
+
+    def _leave_map(self, ts: datetime) -> None:
+        m = self.map_cur
+        if m and m.in_since:
+            m.seconds += max(0.0, (ts - m.in_since).total_seconds() - m.idle)
+            m.in_since, m.idle = None, 0.0
+            self.last_map_exit = ts
 
     # ------------------------------------------------------------------ runs
     def _start_run(self, ts: datetime) -> None:
@@ -308,8 +393,8 @@ class Engine:
         self._candidate = None
 
     def _finish(self, r: Run) -> None:
-        if r.status == "complete":
-            self.latest_complete = self.summary(r)
+        if r.status == "complete" and "VI" in r.acts_in_order():
+            self.latest_complete = self.summary(r)      # full 1.0 campaigns only (see Store.last_complete_run)
         if self.store:
             self.store.save_run(r)
         for cb in self.on_run_finished:
@@ -334,6 +419,7 @@ class Engine:
                     "deaths": self.deaths.get(self.current_char or "", 0),
                     "session_deaths": self.session_deaths, "last_death": self.last_death,
                     "now": now, "paused": not game_running, "run": None, "last": last}
+            snap["maps"] = self._maps_snapshot(now)
             if not r:
                 return snap
             cur = r.current()
@@ -377,6 +463,23 @@ class Engine:
                 "zone_count": len({z["area_id"] for z in zones}),
             }
             return snap
+
+    def _maps_snapshot(self, now: datetime) -> dict | None:
+        """The current character's maps: the one you're in (or the last one), today's totals, recent list."""
+        mine = [m for m in self.maps if m.character == self.current_char]
+        if not mine:
+            return None
+        row = lambda m: {"name": m.name, "tier": areas.map_tier(m.area_id, m.level), "level": m.level,
+                         "seconds": m.time(now), "deaths": m.deaths, "live": bool(m.in_since), "start": m.start}
+        today = [m for m in mine if m.start.date() == now.date()]
+        done = [m for m in today if not m.in_since]
+        cur = mine[-1]
+        return {"cur": row(cur), "in_map": bool(cur.in_since),
+                "recent": [row(m) for m in mine[-30:]],
+                "today": {"count": len(today), "seconds": sum(m.time(now) for m in today),
+                          "deaths": sum(m.deaths for m in today),
+                          "avg": (sum(m.seconds for m in done) / len(done)) if done else None},
+                "total": len(mine)}
 
     def zones_for_act(self, act: str, now: datetime) -> list[dict]:
         with self.lock:

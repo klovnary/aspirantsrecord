@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS runs   (id TEXT PRIMARY KEY, character TEXT, char_cla
 CREATE TABLE IF NOT EXISTS visits (run_id TEXT, seq INTEGER, area_id TEXT, name TEXT, act TEXT,
                                    area_level INTEGER, arrived TEXT, left_at TEXT, loading_s REAL,
                                    elapsed_at_arrival REAL, PRIMARY KEY (run_id, seq));
+CREATE TABLE IF NOT EXISTS maps   (key TEXT, start TEXT, character TEXT, area_id TEXT, name TEXT, level INTEGER,
+                                   seconds REAL, deaths INTEGER, entries INTEGER, data TEXT, PRIMARY KEY (key, start));
 CREATE TABLE IF NOT EXISTS deaths (character TEXT, ts TEXT, area_id TEXT, PRIMARY KEY (character, ts));
 """
 
@@ -45,10 +47,21 @@ class Store:
         """Forget everything worked out from the log, so it's read again from the top.
         Used when an update changes how the log is understood. Settings are untouched."""
         with self.lock:
-            for t in ("runs", "visits", "deaths"):
+            for t in ("runs", "visits", "deaths", "maps"):
                 self.db.execute(f"DELETE FROM {t}")
             self.db.execute("DELETE FROM meta WHERE key IN ('offset','live_run','current_char')")
             self.db.commit()
+
+    def save_map(self, m) -> None:
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO maps VALUES (?,?,?,?,?,?,?,?,?,?)",
+                            (m.key, m.start.isoformat(), m.character, m.area_id, m.name, m.level,
+                             m.seconds, m.deaths, m.entries, json.dumps(m.to_dict())))
+
+    def recent_maps(self, limit: int = 200) -> list[dict]:
+        with self.lock:
+            rows = self.db.execute("SELECT data FROM maps ORDER BY start DESC LIMIT ?", (limit,)).fetchall()
+        return [json.loads(r[0]) for r in reversed(rows)]
 
     def add_death(self, character: str, ts: datetime, area_id: str) -> None:
         with self.lock:
@@ -75,7 +88,11 @@ class Store:
         from .engine import Run, Visit
         with self.lock:
             row = self.db.execute("SELECT id, character, char_class, level, status, started, finished, paused_s, deaths "
-                                  "FROM runs WHERE status='complete' ORDER BY finished DESC LIMIT 1").fetchone()
+                                  "FROM runs WHERE status='complete' "
+                                  # only full 1.0 campaigns (Acts I–VI) are fair comparisons;
+                                  # early-access ones were Acts I–III plus interludes
+                                  "AND EXISTS (SELECT 1 FROM visits v WHERE v.run_id = runs.id AND v.act = 'VI') "
+                                  "ORDER BY finished DESC LIMIT 1").fetchone()
             if not row:
                 return None
             vis = self.db.execute("SELECT area_id, name, act, area_level, arrived, left_at, loading_s, elapsed_at_arrival "

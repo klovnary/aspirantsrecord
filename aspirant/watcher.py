@@ -72,4 +72,8 @@ class LogWatcher(threading.Thread):
             s.put("offset", self.offset)
             s.put("live_run", e.run.to_dict() if e.run and e.run.status == "live" else None)
             s.put("current_char", e.current_char)
+            # When the last line was read. Without it, a game closed while the app was closed
+            # would count as campaign time on the next start.
+            s.put("last_event", e.last_event.isoformat() if e.last_event else None)
+            s.put("last_level", {k: v.isoformat() for k, v in e._last_level.items()})
         s.commit()

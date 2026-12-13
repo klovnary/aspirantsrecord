@@ -8,6 +8,7 @@ A desktop companion for Path of Exile 2. It reads the game's `Client.txt` log an
   - act strip (I–VI) with each act's difference from your last campaign
   - the current act's zones, with the zone you're in at the bottom
   - deaths, loading time and time in towns
+- **Mapping view** (after the campaign): the map you're in or the last one, its tier and your average, today's maps, time and deaths, and your recent maps. Portalling back into the same map adds to it; time in your hideout doesn't count. The **Maps / Campaign** button switches back to the finished campaign's acts and zones.
 - **Death Counter**, inside the tracker by default. Pop it out into its own window with the corner button (handy for a stream layout), and put it back with **Attach**. The tracker's **Deaths** button shows or hides it:
   - big count for your current character
   - a random caption on each death

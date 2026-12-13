@@ -55,3 +55,17 @@ def act_order(label: str) -> int:
         return 50
     rev = {v: k for k, v in ROMAN.items()}
     return rev.get(label, 99)
+
+
+def is_map(area_id: str) -> bool:
+    """Endgame maps: MapReservoir, MapUniqueInitialTower, MapUberBoss_Monolith, ..."""
+    return area_id.startswith("Map")
+
+
+def map_tier(area_id: str, area_level: int) -> str:
+    """'T6' for a level 70 waystone (T1 = level 65), or 'Unique' / 'Boss' for special maps."""
+    if area_id.startswith("MapUberBoss"):
+        return "Boss"
+    if area_id.startswith("MapUnique"):
+        return "Unique"
+    return f"T{area_level - 64}" if area_level >= 65 else f"Lv {area_level}"

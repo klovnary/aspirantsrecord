@@ -27,7 +27,7 @@ from .windows import Windows
 
 # Bump when an update changes how the log is read: the next start re-reads Client.txt from the
 # top (about 10 s) so earlier sessions get the new rules too.
-ENGINE_REV = 2
+ENGINE_REV = 4
 GAME_EXES = {"pathofexile.exe", "pathofexile_x64.exe", "pathofexilesteam.exe", "pathofexile_x64steam.exe"}
 ASSETS = Path(__file__).parent / "assets"
 ART_DIR = data_dir() / "art"          # your own key art goes here (GGG's art isn't shipped with the app)
@@ -55,6 +55,14 @@ class Context:
         e, s = self.engine, self.store
         e.deaths = s.death_counts()
         e.current_char = s.get("current_char")
+        if s.get("last_event"):
+            e.last_event = datetime.fromisoformat(s.get("last_event"))
+        from .engine import MapRun
+        e.maps = [MapRun.from_dict(d) for d in s.recent_maps()]
+        e.map_cur = e.maps[-1] if e.maps else None
+        if e.map_cur and e.map_cur.in_since and e.last_event:
+            e._leave_map(e.last_event)          # the app was closed while in a map
+        e._last_level = {k: datetime.fromisoformat(v) for k, v in (s.get("last_level") or {}).items()}
         last = s.last_complete_run()
         if last:
             e.latest_complete = e.summary(last)

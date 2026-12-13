@@ -80,6 +80,12 @@ def tracker_page(ctx) -> None:
         draw()
 
     ui.on("act", on_act)
+
+    def on_view(e):
+        state["view"] = e.args if isinstance(e.args, str) else (e.args or [None])[0]
+        draw()
+
+    ui.on("view", on_view)
     ui.on("deaths", lambda: ctx.windows.toggle_deaths())
     ui.on("popout", lambda: ctx.windows.open_deaths())
     ui.on("pin", lambda: ctx.windows.set_on_top(not ctx.settings["keep_on_top"]))
@@ -99,7 +105,7 @@ def render_tracker(ctx, state) -> str:
     pin_on = " on" if ctx.settings["keep_on_top"] else ""
     deaths_on = " on" if (ctx.windows.deaths_open or ctx.settings["deaths_mode"] == "attached") else ""
     bar = (f'<div class="bar"><a class="btn" onclick="emitEvent(\'home\')" title="Back to the launcher" aria-label="Launcher">{HOME}</a>'
-           f'<span class="title gold">Campaign Tracker</span><span style="flex:1"></span>{_update_btn(ctx)}'
+           f'<span class="title gold">Campaign Tracker</span><span style="flex:1"></span>{_update_btn(ctx)}{{VIEW}}'
            f'<a class="btn{deaths_on}" onclick="emitEvent(\'deaths\')" title="Show or hide the Death Counter">Deaths</a>'
            f'<a class="btn{pin_on}" onclick="emitEvent(\'pin\')" title="Keep on top" aria-label="Keep on top">{PIN}</a></div>')
 
@@ -112,7 +118,19 @@ def render_tracker(ctx, state) -> str:
         return _wrap(bar + _message("Reading your log…",
                                     f'{pct}%<div class="progress"><div style="width:{pct}%"></div></div>'
                                     '<span class="dim">First start only. Earlier campaigns become your comparisons.</span>'))
-    if not run or run["status"] != "live":
+    maps = snap.get("maps")
+    live = bool(run and run["status"] == "live")
+    complete = bool(run and run["status"] == "complete" and run["character"] == snap["deaths_char"])
+    view = "campaign" if live else (state.get("view") or ("maps" if maps else "campaign"))
+    switch = ""
+    if not live and maps and complete:
+        other = "campaign" if view == "maps" else "maps"
+        switch = (f'<a class="btn" onclick="emitEvent(\'view\', \'{other}\')" '
+                  f'title="Switch view">{"Campaign" if other == "campaign" else "Maps"}</a>')
+    bar = bar.replace("{VIEW}", switch)
+    if not live and view == "maps" and maps:
+        return _wrap(bar + _mapping(ctx, state, snap))
+    if not live and not complete:
         panel = _deaths_panel(ctx, state, snap) if _deaths_attached(ctx) else ""
         return _wrap(bar + _waiting(snap, panel))
 
@@ -120,14 +138,22 @@ def render_tracker(ctx, state) -> str:
     if state["zone_seen"] != run["zone"]:
         state["zone_seen"], state["act"] = run["zone"], None
 
-    paused = snap["paused"] or run.get("away")
-    label = "PAUSED" if paused else "CAMPAIGN TIME"
-    vs, vs_cls = diff(run["vs_last"])
-    vs_html = f'<span class="{vs_cls}">{vs} vs last</span>' if vs else '<span class="dim">first run to compare</span>'
-    where = f'Act {esc(run["zone_act"])} · <span class="white">{esc(run["zone"])}</span>' if run["zone_act"] \
-        else f'<span class="white">{esc(run["zone"] or "")}</span>'
+    paused = live and (snap["paused"] or run.get("away"))
+    label = "PAUSED" if paused else ("CAMPAIGN TIME" if live else "CAMPAIGN COMPLETE")
+    if live:
+        vs, vs_cls = diff(run["vs_last"])
+        vs_html = f'<span class="{vs_cls}">{vs} vs last</span>' if vs else '<span class="dim">first run to compare</span>'
+        where = f'Act {esc(run["zone_act"])} · <span class="white">{esc(run["zone"])}</span>' if run["zone_act"] \
+            else f'<span class="white">{esc(run["zone"] or "")}</span>'
+    else:
+        last = snap["last"]
+        vs, vs_cls = diff(run["elapsed"] - last["total"]) if last else ("", "")
+        vs_html = f'<span class="{vs_cls}">{vs} vs last</span>' if vs else '<span class="dim">first campaign</span>'
+        where = (f'<span class="white">{esc(run["character"])}</span> · '
+                 f'{esc(run["char_class"] or "")} {run["level"] or ""}')
+    flav = "Wraeclast, one zone at a time." if live else "The record keeps score."
     hero = (f'<div class="hero"><div class="row"><span class="label">{label}</span>'
-            f'<span class="flav">Wraeclast, one zone at a time.</span></div>'
+            f'<span class="flav">{flav}</span></div>'
             f'<div class="big gold{" pulse" if paused else ""}">{clock(run["elapsed"])}</div>'
             f'<div class="sub"><span>{where}</span>{vs_html}</div></div>')
 
@@ -140,8 +166,10 @@ def render_tracker(ctx, state) -> str:
             cells += f'<div class="cell live{sel}" onclick="emitEvent(\'act\', \'{a["act"]}\')"><div class="n hi">{a["act"]}</div><div class="d grey">now</div></div>'
         elif a["state"] == "done":
             d, c = diff(a["diff"])
-            cells += (f'<div class="cell{sel}" onclick="emitEvent(\'act\', \'{a["act"]}\')"><div class="n white">{a["act"]}</div>'
-                      f'<div class="d {c}">{d or short(a["seconds"])}</div></div>')
+            shown = short(a["seconds"]) if not live else (d or short(a["seconds"]))
+            tip = f'Act {a["act"]} · {short(a["seconds"])}' + (f' ({d} vs last)' if d else "")
+            cells += (f'<div class="cell{sel}" title="{tip}" onclick="emitEvent(\'act\', \'{a["act"]}\')"><div class="n white">{a["act"]}</div>'
+                      f'<div class="d {c if d else "white"}">{shown}</div></div>')
         else:
             cells += f'<div class="cell future"><div class="n">{a["act"]}</div><div class="d">—</div></div>'
     strip = f'<div class="strip" style="grid-template-columns:repeat({len(acts)},minmax(0,1fr))">{cells}</div>'
@@ -171,10 +199,46 @@ def render_tracker(ctx, state) -> str:
     readout = f'<span>Deaths <span class="neg">{run["deaths"]}</span></span>'
     foot_left = "" if shown else readout
     status = ('<span><span class="dot" style="background:#7a6e5a"></span>Paused</span>' if paused else
-              '<span><span class="dot" style="background:#8fcc7a"></span>Live</span>')
+              '<span><span class="dot" style="background:#8fcc7a"></span>Live</span>' if live else
+              '<span><span class="dot" style="background:#d9a35a"></span>Complete</span>')
     foot = (f'<div class="foot">{foot_left}<span>Loading {short(run["loading"])}</span>'
             f'<span>In towns {short(run["town"])}</span>{status}</div>')
     return _wrap(bar + hero + panel + strip + zone_block + foot)   # counter sits right under the timer
+
+
+def _mapping(ctx, state, snap) -> str:
+    """After the campaign: the map you're in (or the last one), today's totals and recent maps."""
+    m = snap["maps"]
+    cur, today = m["cur"], m["today"]
+    label = "IN MAP" if m["in_map"] else "LAST MAP"
+    avg = f'avg {short(today["avg"])}' if today["avg"] else ""
+    hero = (f'<div class="hero"><div class="row"><span class="label">{label}</span>'
+            '<span class="flav">One map at a time.</span></div>'
+            f'<div class="big gold">{clock(cur["seconds"])}</div>'
+            f'<div class="sub"><span><span class="white">{esc(cur["name"])}</span> · {esc(cur["tier"])}</span>'
+            f'<span class="dim">{avg}</span></div></div>')
+    panel = _deaths_panel(ctx, state, snap) if _deaths_attached(ctx) else ""
+    cell = lambda n, d, cls="white": f'<div class="cell future-free"><div class="n grey">{n}</div><div class="d {cls}">{d}</div></div>'
+    strip = ('<div class="strip" style="grid-template-columns:repeat(3,minmax(0,1fr))">'
+             + cell("Maps today", today["count"])
+             + cell("Time", short(today["seconds"]))
+             + cell("Deaths", today["deaths"], "neg" if today["deaths"] else "white") + '</div>')
+    rows = ""                                     # newest first: drawn bottom-up like the zones
+    for r in m["recent"]:
+        dd = f'<span class="df neg" title="Deaths">{r["deaths"]}</span>' if r["deaths"] else '<span class="df dim">—</span>'
+        rows = (f'<div class="z{" here" if r["live"] else ""}"><span class="nm">{esc(r["name"])} '
+                f'<span class="tier">{esc(r["tier"])}</span></span><span class="t">{short(r["seconds"])}</span>{dd}</div>') + rows
+    head = (f'<div class="head"><span>Recent maps</span><span>Time · Deaths</span></div>')
+    zone_block = f'<div class="zones">{head}<div class="zlist">{rows}</div></div>'
+    run = snap["run"]
+    camp = (f'<span>Campaign {clock(run["elapsed"])}</span>'
+            if run and run["status"] == "complete" and run["character"] == snap["deaths_char"] else "")
+    paused = snap["paused"]
+    status = ('<span><span class="dot" style="background:#7a6e5a"></span>Paused</span>' if paused else
+              '<span><span class="dot" style="background:#8fcc7a"></span>In map</span>' if m["in_map"] else
+              '<span><span class="dot" style="background:#d9a35a"></span>Between maps</span>')
+    foot = f'<div class="foot">{camp}<span>{m["total"]} maps</span>{status}</div>'
+    return hero + panel + strip + zone_block + foot
 
 
 POPOUT = ('<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">'
