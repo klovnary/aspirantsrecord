@@ -60,6 +60,16 @@ In `%APPDATA%\Aspirant's Record\`:
 | `settings.json` | Window sizes and positions, keep-on-top, captions, log location |
 | `deaths.txt` | The current death count. In OBS: add a Text source, tick "Read from file", pick this file |
 
+### Stream overlay (OBS)
+
+In OBS add a **Browser Source** and paste a link from the launcher's **Tools** menu:
+
+- `http://127.0.0.1:47300/stream`: a card with the timer, zone or map, and the Death Counter (size it about 400×250)
+- `http://127.0.0.1:47300/stream?layout=strip`: a wide bar for a screen edge (about 880×110)
+- add `&bg=none` to drop the dark backing plate, or `&bg=solid` for an opaque one
+
+It's transparent, stays sharp at any size, shows a short pop-up for a new map or a level-up, and fades out if the app is closed. The port is fixed (`port` in settings.json) so the link keeps working.
+
 ### Launcher art
 
 The app doesn't ship any game art. To get key art behind the launcher, save an image from GGG's press kit as `launcher.jpg` (or `.png`/`.webp`) in `%APPDATA%\Aspirant's Record\art\`. It shows up the next time the launcher opens.
@@ -71,6 +81,7 @@ The app doesn't ship any game art. To get key art behind the launcher, save an i
 - `keep_on_top`: also toggled with the pin button in the tracker.
 - `captions`: the silly lines shown on each death. Edit freely.
 - `deaths_txt`: write `deaths.txt` for OBS (true/false).
+- `port`: the local port for the app and the stream links (default 47300).
 - `check_updates`: look for new versions here (true/false).
 - `show_chat_strip`: shows the "!deaths" strip in the Death Counter. The Twitch reply itself is a later, optional step and isn't built yet.
 

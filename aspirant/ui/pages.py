@@ -428,6 +428,15 @@ def launcher_page(ctx) -> None:
     ui.timer(1.0, draw)
 
 
+def _copy_item(name: str, desc: str, url: str) -> str:
+    """Tools menu row that copies an overlay link (add it in OBS as a Browser Source)."""
+    js = (f"navigator.clipboard.writeText('{url}').then(function(){{"
+          "var g=this.querySelector('.go');g.textContent='Copied';"
+          "setTimeout(function(){g.textContent='Copy';},1500);}.bind(this))")
+    return (f'<a class="mi" onclick="{js}" title="{url}"><span><span class="n">{name}</span>'
+            f'<span class="d">{desc}</span></span><span class="go">Copy</span></a>')
+
+
 def render_launcher(ctx, state) -> str:
     art_url = ctx.launcher_art()
     art = (f'<img class="art" src="{art_url}" alt=""><div class="shade"></div>' if art_url else '<div class="noart"></div>')
@@ -445,6 +454,8 @@ def render_launcher(ctx, state) -> str:
         menu = ('<div class="menu"><div class="mt">TOOLS</div>'
                 '<a class="mi" onclick="emitEvent(\'deaths\')"><span><span class="n">Death Counter</span>'
                 '<span class="d">Its own window, beside the tracker</span></span><span class="go">Open ›</span></a>'
+                + _copy_item("Stream overlay", "Card · copy link for OBS", f"{ctx.base}/stream")
+                + _copy_item("Stream strip", "Wide bar · copy link for OBS", f"{ctx.base}/stream?layout=strip")
                 + later("Loot Filter", "Your active filter at a glance")
                 + later("Watchlist", "Track items you are hunting for")
                 + later("Crafting", "Plan and log your crafts") + '</div>')

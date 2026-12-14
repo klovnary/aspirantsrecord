@@ -28,7 +28,8 @@ DEFAULTS = {
     "deaths_mode": "attached",        # attached (inside the tracker) | window (its own window) | off
     "deaths_txt": True,               # write deaths.txt for an OBS text source
     "show_chat_strip": False,         # the "!deaths in chat" line (Twitch reply comes later, optional)
-    "check_updates": True,            # look for a new version on GitHub (klovnary/aspirantsrecord)
+    "check_updates": True,
+    "port": 47300,                    # fixed, so the OBS stream link keeps working (falls back if taken)            # look for a new version on GitHub (klovnary/aspirantsrecord)
     "auto_open": False,               # skip the launcher and open the Campaign Tracker
     "captions": [                     # one is picked at random on every death, never the same twice in a row
         "Resistances are a social construct.",

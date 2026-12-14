@@ -47,6 +47,7 @@ class Context:
         self.windows: Windows | None = None
         self.deaths_clients = 0
         self.updater: Updater | None = None
+        self.base = ""
         self._game = (0.0, False)
         self._restore()
 
@@ -117,10 +118,16 @@ class Context:
             pass
 
 
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+def free_port(preferred: int = 0) -> int:
+    """The preferred port if it's free (so stream links stay the same), else any free one."""
+    for p in (preferred, 0) if preferred else (0,):
+        try:
+            with socket.socket() as s:
+                s.bind(("127.0.0.1", p))
+                return s.getsockname()[1]
+        except OSError:
+            continue
+    return 0
 
 
 def main() -> None:
@@ -165,8 +172,16 @@ def main() -> None:
         deaths_page(ctx)
         ctx.write_deaths_txt()
 
-    port = free_port()
+    port = free_port(int(ctx.settings["port"] or 0))
     api = FastAPI()
+
+    # Stream overlay for an OBS Browser Source (plain page + JSON, no NiceGUI connection).
+    from fastapi.responses import HTMLResponse, JSONResponse
+    from .stream import STREAM_HTML, StreamFeed
+    feed = StreamFeed(ctx)
+    api.add_api_route("/stream", lambda: HTMLResponse(STREAM_HTML), methods=["GET"])
+    api.add_api_route("/stream/data", lambda: JSONResponse(feed.data()), methods=["GET"])
+
     ui.run_with(api, title="Aspirant's Record", favicon=ASSETS / "icon.png", dark=True, show_welcome_message=False, reconnect_timeout=10)
     server = uvicorn.Server(uvicorn.Config(api, host="127.0.0.1", port=port, log_level="warning"))
     threading.Thread(target=server.run, daemon=True, name="ui-server").start()
@@ -174,10 +189,11 @@ def main() -> None:
         time.sleep(0.05)
 
     base = f"http://127.0.0.1:{port}"
+    ctx.base = base
     ctx.windows = Windows(ctx, base)
     if "--browser" in sys.argv:
         print(f"Launcher:         {base}/launcher\nCampaign Tracker: {base}/tracker\n"
-              f"Death Counter:    {base}/deaths\nCtrl+C to quit.")
+              f"Death Counter:    {base}/deaths\nStream overlay:   {base}/stream  (or ?layout=strip)\nCtrl+C to quit.")
         ctx.windows.webview = None
         threading.Event().wait()
     else:
