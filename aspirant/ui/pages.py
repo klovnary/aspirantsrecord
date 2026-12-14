@@ -41,7 +41,7 @@ ZOOM_JS = """<script>
     // Zoom the 360px-wide layout to the window. The height term only kicks in for very short
     // windows, so the timer block and the Death Counter always fit at full size.
     var z = Math.min(window.innerWidth / 360, window.innerHeight / 268);
-    z = Math.min(1.6, Math.max(0.6, z));
+    z = Math.min(1.6, Math.max(0.3, z));   // always fit whole: never cut the bottom off
     root.style.setProperty('--z', z.toFixed(4));
     flag('data-short', window.innerHeight / z < 430);
     room();
