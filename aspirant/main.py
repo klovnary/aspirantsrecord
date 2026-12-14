@@ -183,7 +183,8 @@ def main() -> None:
     api.add_api_route("/stream/data", lambda: JSONResponse(feed.data()), methods=["GET"])
 
     ui.run_with(api, title="Aspirant's Record", favicon=ASSETS / "icon.png", dark=True, show_welcome_message=False, reconnect_timeout=10)
-    server = uvicorn.Server(uvicorn.Config(api, host="127.0.0.1", port=port, log_level="warning"))
+    from .guard import LocalOnly
+    server = uvicorn.Server(uvicorn.Config(LocalOnly(api, port), host="127.0.0.1", port=port, log_level="warning"))
     threading.Thread(target=server.run, daemon=True, name="ui-server").start()
     while not server.started:
         time.sleep(0.05)
