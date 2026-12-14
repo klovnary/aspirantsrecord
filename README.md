@@ -62,7 +62,7 @@ In `%APPDATA%\Aspirant's Record\`:
 
 ### Stream overlay (OBS)
 
-In OBS add a **Browser Source** and paste a link from the launcher's **Tools** menu:
+Open the launcher's **Tools** menu and drag **Stream overlay** or **Stream strip** onto the OBS preview: OBS adds it as a Browser Source at the right size. Or click it to copy the link and add a **Browser Source** yourself:
 
 - `http://127.0.0.1:47300/stream`: a card with the timer, zone or map, and the Death Counter (size it about 400×250)
 - `http://127.0.0.1:47300/stream?layout=strip`: a wide bar for a screen edge (about 880×110)

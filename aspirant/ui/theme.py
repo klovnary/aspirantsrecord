@@ -139,6 +139,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; s
 .ln .menu .mi .d { display: block; font-size: 10px; color: #8f8f8f; margin-top: 2px; }
 .ln .menu .mi.later { opacity: .55; } .ln .menu .mi.later .n { color: #a9a9a9; }
 .ln .menu .go { font-size: 11px; color: #a08a5c; }
+.ln .menu a.drag { cursor: grab; } .ln .menu a.drag:active { cursor: grabbing; }
 /* Death Counter attached inside the tracker */
 .dpanel { position: relative; flex-shrink: 0; display: flex; align-items: center; gap: 12px; margin: 8px 9px 0; padding: 8px 12px 8px 14px;
       border: 1px solid var(--line); background: radial-gradient(ellipse 60% 120% at 12% 50%, rgba(120,40,24,.22), transparent 70%), #110d09; }
