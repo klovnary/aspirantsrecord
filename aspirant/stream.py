@@ -91,47 +91,50 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
          font-family: 'DejaVu Sans', 'Segoe UI', Verdana, sans-serif; color: #e8dcc0; }
 .stack { width: 400px; height: 250px; }
 .strip { width: 880px; height: 110px; }
-.plate { position: absolute; inset: 0; border: 1px solid rgba(138,100,49,.55); border-radius: 3px;
-         background: linear-gradient(180deg, rgba(16,12,8,.78), rgba(10,8,6,.66)); box-shadow: 0 4px 18px rgba(0,0,0,.5); }
+.plate { position: absolute; inset: 0; border: 1px solid rgba(160,118,58,.75); border-radius: 3px;
+         background: linear-gradient(180deg, rgba(14,10,7,.90), rgba(10,8,6,.84)); box-shadow: 0 4px 18px rgba(0,0,0,.55);
+         backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .plate::after { content: ""; position: absolute; inset: 3px; border: 1px solid rgba(138,100,49,.16); border-radius: 2px; }
 .bg-none .plate { display: none; }
 .bg-solid .plate { background: #0c0a08; }
 /* Readable over bright scenes: every text gets a dark outline. */
-.o { text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 3px rgba(0,0,0,.95), 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; }
-.gold { background: linear-gradient(180deg, #fff4da, #ecd29a 48%, #b98a45); -webkit-background-clip: text; background-clip: text; color: transparent;
+.o { text-shadow: 0 0 3px #000, 0 0 3px #000, 0 2px 4px #000, 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000,
+              2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000; }
+.gold { background: linear-gradient(180deg, #fffaf0, #f6dfa8 50%, #dcae62); -webkit-background-clip: text; background-clip: text; color: transparent;
         filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000) drop-shadow(0 2px 3px rgba(0,0,0,.9)); }
-.label { font-family: 'Cinzel', serif; font-weight: 600; font-size: 15px; letter-spacing: 3px; text-transform: uppercase; color: #d9a35a; }
+.label { font-family: 'Cinzel', serif; font-weight: 700; font-size: 18px; letter-spacing: 2.5px; text-transform: uppercase; color: #f2c47a; }
 .time { font-family: 'Cinzel', serif; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-.sub { font-family: 'Cinzel', serif; font-weight: 600; color: #f3ead6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.side { font-size: 16px; white-space: nowrap; } .pos { color: #8fcc7a; } .neg { color: #e07a64; } .grey { color: #c8bba2; }
+.sub { font-family: 'Cinzel', serif; font-weight: 700; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side { font-size: 20px; font-weight: 700; white-space: nowrap; } .pos { color: #9fe08a; } .neg { color: #ff8a72; } .grey { color: #efe4cc; }
 .dnum { font-family: 'Cinzel', serif; font-weight: 700; line-height: 1; text-align: center; }
-.dlab { font-family: 'Cinzel', serif; font-weight: 600; font-size: 13px; letter-spacing: 2px; color: #d9a35a; text-transform: uppercase;
+.dlab { font-family: 'Cinzel', serif; font-weight: 700; font-size: 17px; letter-spacing: 1.5px; color: #f2c47a; text-transform: uppercase;
         white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dlab b { color: #eed490; font-weight: 600; letter-spacing: .5px; text-transform: none; }
-.cap { font-family: 'Cormorant', Georgia, serif; font-style: italic; font-weight: 600; color: #fff6e4; line-height: 1.15;
+.dlab b { color: #fff0c4; font-weight: 700; letter-spacing: .5px; text-transform: none; }
+.cap { font-family: 'Cormorant', Georgia, serif; font-style: italic; font-weight: 700; color: #ffffff; line-height: 1.12; letter-spacing: .2px;
        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.paused .time { opacity: .55; }
+.paused .time { opacity: .8; }
 @keyframes pop { 0% { transform: scale(1.25); filter: drop-shadow(0 0 16px rgba(224,122,100,1)) drop-shadow(0 0 2px #000); } 100% { transform: scale(1); } }
 .hit { animation: pop .9s ease-out; }
 .rule { height: 1px; background: linear-gradient(to right, rgba(138,100,49,0), #a07a40 50%, rgba(138,100,49,0)); }
 /* stacked card */
-.stack .in { position: absolute; inset: 16px 20px 14px; display: flex; flex-direction: column; }
-.stack .time { font-size: 72px; margin: 4px 0 2px; }
+.stack .in { position: absolute; inset: 12px 18px 12px; display: flex; flex-direction: column; }
+.stack .time { font-size: 76px; margin: 2px 0 2px; }
 .stack .row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-.stack .sub { font-size: 21px; min-width: 0; }
-.stack .rule { margin: 10px 0 8px; }
+.stack .sub { font-size: 24px; min-width: 0; }
+.stack .rule { margin: 8px 0 8px; }
 .stack .dead { display: flex; align-items: center; gap: 14px; min-height: 0; }
-.stack .dnum { font-size: 54px; min-width: 52px; }
-.stack .dmid { min-width: 0; flex: 1; } .stack .cap { font-size: 21px; margin-top: 2px; }
+.stack .dnum { font-size: 58px; min-width: 54px; }
+.stack .dmid { min-width: 0; flex: 1; } .stack .cap { font-size: 24px; margin-top: 2px; }
 /* wide strip */
 .strip .in { position: absolute; inset: 9px 22px 11px; display: flex; align-items: center; gap: 22px; }
 .strip .left { flex: 1.15; min-width: 0; }
-.strip .time { font-size: 46px; margin: 1px 0 3px; }
+.strip .time { font-size: 44px; margin: 0 0 3px; }
+.strip .label { font-size: 15px; }
 .strip .row { display: flex; gap: 14px; align-items: baseline; }
-.strip .sub { font-size: 18px; min-width: 0; }
+.strip .sub { font-size: 21px; min-width: 0; }
 .strip .vr { width: 1px; align-self: stretch; margin: 6px 0; background: linear-gradient(to bottom, rgba(138,100,49,0), #a07a40 50%, rgba(138,100,49,0)); }
 .strip .dead { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; }
-.strip .dnum { font-size: 58px; min-width: 54px; } .strip .dmid { min-width: 0; flex: 1; } .strip .cap { font-size: 21px; margin-top: 2px; }
+.strip .dnum { font-size: 60px; min-width: 56px; } .strip .dmid { min-width: 0; flex: 1; } .strip .cap { font-size: 23px; margin-top: 2px; }
 /* pop-ups */
 .toast { position: absolute; left: 50%; top: 0px; transform: translateX(-50%); white-space: nowrap; padding: 5px 14px;
          font-family: 'Cinzel', serif; font-weight: 600; font-size: 16px; letter-spacing: 1px; color: #fff4da;
