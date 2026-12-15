@@ -212,6 +212,54 @@ html[data-short] .zones { padding: 5px 9px 4px; }
 .dc-num.flash { animation: dcFlash .9s ease-out; }
 @keyframes arPulse { 0%,100% { opacity: 1 } 50% { opacity: .55 } }
 .pulse { animation: arPulse 1.6s ease-in-out infinite; }
+
+/* ---- Campaign Tracker (card layout) ---- */
+.tk-bar { flex-shrink: 0; height: 30px; display: flex; align-items: center; gap: 4px; padding: 0 6px 0 6px; border-bottom: 1px solid #241b10;
+          background: linear-gradient(180deg, #15100b, #0e0b08); }
+.tk-bar .btn { height: 21px; }
+.tk-title { flex: 1; min-width: 0; padding-left: 4px; font-family: 'Cinzel', serif; font-weight: 700; font-size: 12px; letter-spacing: 1px; color: #8f7a55;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hv { opacity: 0; transition: opacity .2s; }
+.ar:hover .hv { opacity: 1; }
+.tk-card { flex-shrink: 0; margin: 10px 10px 0; display: flex; flex-direction: column; }
+.tk-card .kc { flex: 1; }
+.tk-sec { flex-shrink: 0; margin: 12px 10px 0; }
+.tk-sec.grow { flex: 1 1 0; min-height: 52px; display: flex; flex-direction: column; }
+.tk-sh { display: flex; justify-content: space-between; gap: 10px; font-family: 'Cinzel', serif; font-size: 11.5px; letter-spacing: 1.5px;
+         text-transform: uppercase; color: #b08a52; padding: 0 2px 6px; white-space: nowrap; }
+.tk-sh span:last-child { font-family: 'DejaVu Sans', sans-serif; letter-spacing: 0; text-transform: none; color: #7a6e5a; overflow: hidden; text-overflow: ellipsis; }
+.tk-acts { display: grid; gap: 4px; }
+.tk-a { border: 1px solid #3a2c1a; border-radius: 4px; background: #120d08; text-align: center; padding: 4px 0 3px; cursor: pointer; }
+.tk-a:hover { border-color: var(--bronze); }
+.tk-a .n { font-family: 'Cinzel', serif; font-size: 13px; color: var(--text); line-height: 1.25; }
+.tk-a .d { font-size: 11.5px; line-height: 1.3; white-space: nowrap; }
+.tk-a.now { border-color: var(--live); background: rgba(217,163,90,.12); }
+.tk-a.sel { box-shadow: inset 0 0 0 1px var(--hi); }
+.tk-a.fut { cursor: default; } .tk-a.fut:hover { border-color: #3a2c1a; } .tk-a.fut .n, .tk-a.fut .d { color: #5f5446; }
+/* rows: newest first in the page, drawn bottom-up; rows that don't fit drop out whole */
+.tk-list { flex: 0 1 auto; min-height: 0; border: 1px solid #2e2416; border-radius: 4px; overflow: hidden; display: flex; flex-direction: column; }
+.tk-rows { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column-reverse; flex-wrap: wrap; align-content: flex-start; justify-content: flex-end; }
+.tk-z { width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 8px; height: 25px; flex-shrink: 0; padding: 0 10px;
+        font-size: 13px; border-bottom: 1px solid #1c150d; }
+.tk-z .nm { flex: 1; min-width: 0; color: #b9ac92; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tk-z .nm i { font-style: normal; color: #7a6e5a; font-size: 11.5px; margin-left: 5px; }
+.tk-z .t { color: var(--text); white-space: nowrap; } .tk-z .df { width: 64px; text-align: right; font-size: 12.5px; white-space: nowrap; }
+.tk-z.town .nm { color: var(--dim); }
+.tk-z.here { background: linear-gradient(90deg, rgba(217,163,90,.16), rgba(217,163,90,0)); box-shadow: inset 2px 0 0 var(--live); }
+.tk-z.here .nm { font-family: 'Cinzel', serif; color: var(--hi); } .tk-z.here .t { color: var(--hi); } .tk-z.here .nm i { color: var(--live); }
+.tk-tot { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 4px; }
+.tk-tot > div { border: 1px solid #3a2c1a; border-radius: 4px; background: #120d08; text-align: center; padding: 4px 0; }
+.tk-tot .k { font-family: 'Cinzel', serif; font-size: 10.5px; letter-spacing: 1px; text-transform: uppercase; color: #a08a5c; }
+.tk-tot .v { font-size: 14px; margin-top: 1px; }
+.tk-msg { font-size: 13px; color: var(--grey); line-height: 1.5; text-align: center; padding: 6px 8px; }
+.ar > :last-child { margin-bottom: 10px; }
+.gone { display: none !important; }
+/* nothing below the card: it grows into the window, numbers scale with it (capped by the width) */
+html[data-compact] .tk-card { flex: 1 1 0; container-type: size; margin-bottom: 10px; }
+html[data-compact] .tk-card .kc { display: flex; flex-direction: column; justify-content: center; }
+html[data-compact] .tk-card .kc-time { font-size: clamp(60px, min(calc(60px + (100cqh - 250px) * .55), 21cqw), 150px); }
+html[data-compact] .tk-card .kc-dnum { font-size: clamp(44px, min(calc(44px + (100cqh - 250px) * .25), 15cqw), 90px); }
+html[data-compact] .tk-card .kc-where { font-size: clamp(18px, calc(18px + (100cqh - 250px) * .06), 26px); }
 </style>
 """
 

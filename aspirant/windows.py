@@ -106,7 +106,7 @@ class Windows:
 
     # ------------------------------------------------------------ actions from the pages
     def open_tracker(self) -> None:
-        """Launcher → Campaign Tracker. The new window opens first, so the app never runs out of windows."""
+        """Launcher → Campaign Tracker. The launcher stays open beside it."""
         if not self.webview:
             ui_navigate("/tracker")
             return
@@ -114,20 +114,30 @@ class Windows:
             self.focus_tracker()
         else:
             self._open_tracker_window()
-        if self.launcher:
-            w, self.launcher = self.launcher, None
-            threading.Timer(0.3, w.destroy).start()
 
     def show_launcher(self) -> None:
-        """Tracker's home button → back to the launcher (the Death Counter stays if it's open)."""
+        """Tracker's home button → bring the launcher up (opening it again if it was closed).
+        The tracker stays where it is."""
         if not self.webview:
             ui_navigate("/launcher")
             return
-        if not self.launcher:
+        if self.launcher:
+            self._bring_up(self.launcher)
+        else:
             self._open_launcher_window()
-        if self.tracker:
-            w, self.tracker = self.tracker, None
-            threading.Timer(0.3, w.destroy).start()
+
+    @staticmethod
+    def _bring_up(w) -> None:
+        """Restore a minimised window and lift it in front of the others for a moment."""
+        try:
+            w.restore()
+            w.show()
+            was = w.on_top
+            w.on_top = True
+            if not was:
+                threading.Timer(0.3, lambda: setattr(w, "on_top", False)).start()
+        except Exception:
+            pass
 
     def _set_mode(self, mode: str) -> None:
         self.ctx.settings["deaths_mode"] = mode
@@ -176,11 +186,7 @@ class Windows:
             self.open_tracker()
             return
         if self.tracker:
-            try:
-                self.tracker.restore()
-                self.tracker.show()
-            except Exception:
-                pass
+            self._bring_up(self.tracker)
 
     def set_on_top(self, value: bool) -> None:
         self.ctx.settings["keep_on_top"] = value
