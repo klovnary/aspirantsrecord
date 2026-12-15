@@ -49,7 +49,7 @@ class Store:
         with self.lock:
             for t in ("runs", "visits", "deaths", "maps"):
                 self.db.execute(f"DELETE FROM {t}")
-            self.db.execute("DELETE FROM meta WHERE key IN ('offset','live_run','current_char')")
+            self.db.execute("DELETE FROM meta WHERE key IN ('offset','live_run','current_char','death_adjust','last_event','last_level')")
             self.db.commit()
 
     def save_map(self, m) -> None:

@@ -146,3 +146,30 @@ def test_maps_count_time_inside_only_and_merge_portals():
     assert (a.name, a.seconds, a.deaths, a.entries) == ("Ornate Chambers", 307.0, 1, 2)
     assert (b.name, b.seconds, areas.map_tier(b.area_id, b.level)) == ("Backwash", 348.0, "T6")
     assert areas.map_tier("MapUberBoss_Monolith", 74) == "Boss"
+
+
+def test_a_new_characters_death_before_its_first_level_counts():
+    """1.0 launch: PackWalker died at 13:12, before levelling (13:13), while the old character was
+    still 'current'. That death belongs to PackWalker; a party member's death never gets counted."""
+    from aspirant.parser import parse_line
+    from aspirant.engine import Engine
+    L = lambda t, rest: f"2026/12/11 {t} 1 a [INFO Client 1] {rest}"
+    lines = [
+        L("13:03:32", 'Generating level 1 area "G1_1" with seed 1'), L("13:03:33", "[SCENE] Set Source [The Riverbank]"),
+        L("13:06:37", ": ShadowMule (Shadow) is now level 2"),
+        L("13:09:51", 'Generating level 1 area "G1_1" with seed 2'), L("13:09:51", "[SCENE] Set Source [The Riverbank]"),
+        L("13:10:30", ": SomeoneElse has been slain."),
+        L("13:12:14", ": PackWalker has been slain."),
+        L("13:12:16", 'Generating level 1 area "G1_1" with seed 2'), L("13:12:16", "[SCENE] Set Source [The Riverbank]"),
+        L("13:13:15", ": PackWalker (Huntress) is now level 2"),
+        L("13:20:00", ": PackWalker has been slain."),
+        L("13:21:00", ": You have died 2 times."),
+    ]
+    e = Engine()
+    for ln in lines:
+        ev = parse_line(ln)
+        if ev:
+            e.feed(ev)
+    assert e.deaths == {"PackWalker": 2}          # SomeoneElse is never counted or kept
+    assert e.run.character == "PackWalker" and e.run.deaths == 2
+    assert e.death_adjust == {}                    # the game's /deaths agreed, nothing to correct

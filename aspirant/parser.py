@@ -18,11 +18,12 @@ _LEVEL = re.compile(r"\] : (\S+) \(([^)]+)\) is now level (\d+)\s*$")
 _SLAIN = re.compile(r"\] : (\S+) has been slain\.\s*$")
 _OPENING = re.compile(r"\*\*\*\*\* LOG FILE OPENING \*\*\*\*\*")
 _AFK = re.compile(r"\] : AFK mode is now (ON|OFF)\.")
+_DIED = re.compile(r"\] : You have died (\d+) times?\.\s*$")      # the game's answer to /deaths
 
 
 @dataclass(frozen=True)
 class Event:
-    kind: str            # 'generating' | 'scene' | 'level' | 'slain' | 'opening' | 'afk'
+    kind: str            # 'generating' | 'scene' | 'level' | 'slain' | 'deathcount' | 'opening' | 'afk'
     ts: datetime
     area_id: str = ""
     area_level: int = 0
@@ -60,6 +61,10 @@ def parse_line(line: str) -> Event | None:
         sl = _SLAIN.search(line)
         if sl:
             return Event("slain", ts, name=sl.group(1))
+    if "You have died" in line:
+        dd = _DIED.search(line)
+        if dd:
+            return Event("deathcount", ts, level=int(dd.group(1)))
     if "AFK mode is now" in line:
         a = _AFK.search(line)
         if a:

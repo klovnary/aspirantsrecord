@@ -180,6 +180,8 @@ class Engine:
         self._pending: tuple[str, int, datetime] | None = None
         self._candidate: tuple[int, datetime] | None = None
         self._last_level: dict[str, datetime] = {}
+        self._unclaimed: list[tuple[str, datetime]] = []   # deaths of names not (yet) known as yours
+        self.death_adjust: dict[str, int] = {}             # corrections from the game's own /deaths count
         self._map_afk: datetime | None = None
         self._seed = 0
         self.last_map_exit: datetime | None = None
@@ -293,6 +295,13 @@ class Engine:
                               elapsed_at_arrival=r.elapsed(ev.ts)))
 
     def _on_level(self, ev: Event) -> None:
+        try:
+            self._level(ev)
+        finally:
+            if self._unclaimed:
+                self._claim_deaths(ev.name, ev.ts)
+
+    def _level(self, ev: Event) -> None:
         self.chars[ev.name] = (ev.char_class, ev.level)
         self.current_char = ev.name
         r = self.run
@@ -324,20 +333,51 @@ class Engine:
             r.character = ev.name                      # a death names a brand-new character early
         mine = ev.name == self.current_char or (r is not None and ev.name == r.character) or self.current_char is None
         if not mine:
-            return                                     # a party member's death
+            # Maybe a party member, maybe a brand-new character of yours that hasn't levelled yet.
+            # Held in memory only (never stored); counted if that name levels up as yours soon.
+            self._unclaimed.append((ev.name, ev.ts))
+            del self._unclaimed[:-20]
+            return
         if self.current_char is None:
             self.current_char = ev.name
-        self.deaths[ev.name] = self.deaths.get(ev.name, 0) + 1
+        self._count_death(ev.name, ev.ts, in_map=bool(self.map_cur and self.map_cur.in_since))
+
+    def _count_death(self, name: str, ts: datetime, in_map: bool = False) -> None:
+        r = self.run
+        self.deaths[name] = self.deaths.get(name, 0) + 1
         self.session_deaths += 1
-        self.last_death = ev.ts
-        if r and r.status == "live" and ev.name == r.character:
+        self.last_death = max(self.last_death or ts, ts)
+        if r and r.status == "live" and name == r.character and ts >= r.start:
             r.deaths += 1
-        if self.map_cur and self.map_cur.in_since:
+        if in_map and self.map_cur:
             self.map_cur.deaths += 1
         if self.store:
-            self.store.add_death(ev.name, ev.ts, r.current().area_id if r and r.current() else "")
+            self.store.add_death(name, ts, r.current().area_id if r and r.current() else "")
         for cb in self.on_death:
-            cb(ev.name, self.deaths[ev.name])
+            cb(name, self.deaths[name])
+
+    def _claim_deaths(self, name: str, now: datetime) -> None:
+        """A name just levelled up as yours: count its deaths from the last couple of hours that
+        arrived before we knew it was you (a new character dies before its first level-up)."""
+        keep = []
+        for n, ts in self._unclaimed:
+            if n == name and (now - ts).total_seconds() < 2 * 3600:
+                self._count_death(n, ts)
+            elif n != name:
+                keep.append((n, ts))
+        self._unclaimed = keep
+
+    def _on_deathcount(self, ev: Event) -> None:
+        """'You have died 72 times.' (the game's /deaths) is the true count for the current character."""
+        name = self.current_char
+        if not name:
+            return
+        diff = ev.level - self.deaths.get(name, 0)
+        if diff:
+            self.deaths[name] = ev.level
+            self.death_adjust[name] = self.death_adjust.get(name, 0) + diff
+            if self.store:
+                self.store.put("death_adjust", self.death_adjust)
 
     # ------------------------------------------------------------------ maps
     def _enter_area(self, area_id: str, area_level: int, ev: Event) -> None:
