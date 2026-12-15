@@ -17,6 +17,7 @@ import threading
 import time
 from datetime import datetime
 
+from . import __version__
 from .ui.card import CARD_CSS, card_data, card_html, strip_html
 
 
@@ -60,7 +61,7 @@ class StreamFeed:
             self.seen = {"map": key, "level": level}
             toasts = [t for t in self.toasts if time.time() - t["at"] < 8]
         html = strip_html(d, recent_rows=min(2, recent)) if layout == "strip" else card_html(d, deaths=True)
-        return {"html": html, "deaths": snap["deaths"], "toasts": toasts}
+        return {"html": html, "deaths": snap["deaths"], "toasts": toasts, "v": __version__}
 
 
 STREAM_HTML = r"""<!doctype html>
@@ -114,7 +115,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
   var url = '/stream/data?layout=' + layout + (q.get('recent') !== null ? '&recent=' + encodeURIComponent(q.get('recent')) : '');
   var lastDeaths = null, seenToast = 0, toastTimer = null, failures = 0, lastHtml = '';
 
+  var pageVersion = null;
   function draw(d) {
+    // OBS keeps this page open across app updates: when the app's version changes, reload it
+    // so the page and its data always come from the same version.
+    if (pageVersion === null) pageVersion = d.v;
+    else if (d.v && d.v !== pageVersion) { location.reload(); return; }
     var hit = lastDeaths !== null && d.deaths > lastDeaths;
     lastDeaths = d.deaths;
     var t = (d.toasts || []).filter(function (x) { return x.id > seenToast; }).pop();

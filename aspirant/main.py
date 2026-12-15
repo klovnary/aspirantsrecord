@@ -179,7 +179,7 @@ def main() -> None:
     from fastapi.responses import HTMLResponse, JSONResponse
     from .stream import STREAM_HTML, StreamFeed
     feed = StreamFeed(ctx)
-    api.add_api_route("/stream", lambda: HTMLResponse(STREAM_HTML), methods=["GET"])
+    api.add_api_route("/stream", lambda: HTMLResponse(STREAM_HTML, headers={"Cache-Control": "no-store"}), methods=["GET"])
     def stream_data(layout: str = "card", recent: int | None = None):
         return JSONResponse(feed.data(layout, recent))
     api.add_api_route("/stream/data", stream_data, methods=["GET"])
