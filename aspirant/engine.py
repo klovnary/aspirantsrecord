@@ -283,7 +283,7 @@ class Engine:
             # starts here and only its id is known.
             self.area = (ev.area_id, ev.area_id)
             self._stint = {"start": ev.ts, "area_id": ev.area_id, "name": ev.area_id, "kind": areas.kind_of(ev.area_id),
-                           "character": self.current_char, "idle": 0.0, "afk": None}
+                           "character": self.current_char, "idle": 0.0, "afk": None, "level": ev.area_level}
 
     def _on_scene(self, ev: Event) -> None:
         if not self._pending:
@@ -295,7 +295,7 @@ class Engine:
         self._enter_area(area_id, area_level, ev)
         self.area = (area_id, ev.name)
         self._stint = {"start": ev.ts, "area_id": area_id, "name": ev.name, "kind": areas.kind_of(area_id),
-                       "character": self.current_char, "idle": 0.0, "afk": None}
+                       "character": self.current_char, "idle": 0.0, "afk": None, "level": area_level}
 
         if areas.is_campaign_start(area_id, area_level):
             if not self.run or self.run.status != "live":
@@ -412,6 +412,16 @@ class Engine:
                 keep.append((n, ts))
         self._unclaimed = keep
 
+    def _on_reward(self, ev: Event) -> None:
+        if self.store:
+            aid, name = self.area if self.area else ("", "")
+            self.store.add_reward(self.current_char, ev.ts, "reward", ev.name, aid, name)
+
+    def _on_key(self, ev: Event) -> None:
+        if self.store:
+            aid, name = self.area if self.area else ("", "")
+            self.store.add_reward(self.current_char, ev.ts, "key", ev.name, aid, name)
+
     def _on_deathcount(self, ev: Event) -> None:
         """'You have died 72 times.' (the game's /deaths) is the true count for the current character."""
         name = self.current_char
@@ -432,7 +442,8 @@ class Engine:
             st["idle"] += max(0.0, (end - st["afk"]).total_seconds())
         seconds = (end - st["start"]).total_seconds() - st["idle"]
         if seconds > 0 and self.store:
-            self.store.add_stint(st["start"], st["area_id"], st["name"], st["kind"], st["character"], seconds)
+            self.store.add_stint(st["start"], st["area_id"], st["name"], st["kind"], st["character"], seconds,
+                                 st.get("level", 0))
 
     # ------------------------------------------------------------------ maps
     def _enter_area(self, area_id: str, area_level: int, ev: Event) -> None:

@@ -79,6 +79,30 @@ def kind_of(area_id: str) -> str:
         return "hideout"
     if is_town(area_id):
         return "town"
+    if area_id.startswith(("Sanctum_", "ChayulaLeague")) or area_id in SIDE_AREAS:
+        return "trial"
     if area_id.startswith(("G1_", "G2_", "G3_", "G4_", "G5_", "G6_", "P1_", "P2_", "P3_")):
         return "campaign"
+    if league_content(area_id):
+        return "league"
     return "other"
+
+
+_LEAGUE = [("Abyss", "Abyss"), ("Breach", "Breach"), ("Expedition", "Expedition"), ("Delirium", "Delirium"),
+           ("Ritual", "Ritual"), ("Incursion", "Temple"), ("Conquerors", "Conquerors"), ("Ultimatum", "Ultimatum")]
+
+
+def league_content(area_id: str) -> str | None:
+    """Which league mechanic an area belongs to (Abyss_Depths1 -> Abyss), if any."""
+    for prefix, name in _LEAGUE:
+        if area_id.startswith(prefix):
+            return name
+    return None
+
+
+def trial_of(area_id: str) -> str | None:
+    if area_id.startswith("Sanctum_") or area_id == "G2_13":
+        return "Sekhemas"
+    if area_id.startswith("ChayulaLeague") or area_id.startswith("G3_10"):
+        return "Chaos"
+    return None

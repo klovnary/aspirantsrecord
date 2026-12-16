@@ -1,50 +1,50 @@
-"""Main App window: top bar (league and character pickers), stash-style tabs, left panel, page.
+"""Main App window: top bar (league and character pickers), tabs, left panel, page.
 
 Like the tracker, the page is one HTML block. It is redrawn when the log moves on (checked every
 2 seconds), and clicks come back as small events.
 """
 from __future__ import annotations
 
+import webbrowser
 from datetime import datetime
 
 from nicegui import ui
 
-from .. import __version__
-from ..ui.theme import CSS as BASE_CSS, esc
-from . import pages
+from ..ui.theme import esc
+from . import pages, pages2
 from .data import ALL, Records
-from .fmt import ago, hm, day
+from .fmt import ago, day, hm, js, mmss
 from .style import CSS
 
 TABS = [("journey", "Journey"), ("campaign", "Campaign"), ("rewards", "Rewards"), ("maps", "Maps"),
         ("ascendancy", "Ascendancy"), ("overview", "Overview"), ("characters", "Characters"),
         ("atlas", "Atlas"), ("filter", "Loot Filter")]
-BUILT = {"journey", "campaign", "maps", "characters"}
-LEAGUE_PAGES = {"characters", "overview", "atlas"}
+LEAGUE_PAGES = {"characters", "overview", "atlas", "filter"}
+PAGES = {**pages.PAGES, **pages2.PAGES}
+LINKS = {"filterblade": "https://www.filterblade.xyz/?game=Poe2"}
 
 
 def main_page(ctx) -> None:
     if not hasattr(ctx, "records"):
         ctx.records = Records(ctx)
     rec = ctx.records
-    ui.add_head_html(BASE_CSS + CSS)
-    ui.query("body").style("background:#0c0a08")
+    ui.add_head_html(CSS)
+    ui.query("body").style("background:#0b0907")
     root = ui.html("", sanitize=False).classes("w-full")
 
     leagues = rec.leagues()
-    state = {"tab": "journey", "league": leagues[0], "char": None, "run": None, "compare": None, "act": None,
-             "seen": None}
-
-    def chars():
-        return rec.characters(state["league"])
+    state = {"tab": ctx.settings.data.get("main_tab", "journey"), "league": leagues[0], "char": None, "run": None,
+             "compare": None, "act": None, "seen": None}
+    if state["tab"] not in PAGES:
+        state["tab"] = "journey"
 
     def pick_default():
-        cs = chars()
-        if not cs:
+        names = {c["name"] for c in rec.characters(state["league"])}
+        if not names:
             state["char"] = None
-        elif state["char"] not in {c["name"] for c in cs}:
+        elif state["char"] not in names:
             playing = ctx.engine.current_char
-            state["char"] = playing if playing in {c["name"] for c in cs} else cs[0]["name"]
+            state["char"] = playing if playing in names else rec.characters(state["league"])[0]["name"]
 
     def draw(force: bool = True):
         v = ctx.engine.version
@@ -52,7 +52,12 @@ def main_page(ctx) -> None:
             return
         state["seen"] = v
         pick_default()
-        root.set_content(render(ctx, rec, state))
+        try:
+            root.set_content(render(ctx, rec, state))
+        except Exception as exc:          # one broken page must never take the window down
+            import traceback
+            traceback.print_exc()
+            root.set_content(f'<div class="ma" style="display:block;padding:30px">Something went wrong drawing this page: {esc(exc)}</div>')
 
     def on(name, fn):
         def handler(e):
@@ -64,8 +69,10 @@ def main_page(ctx) -> None:
         ui.on(name, handler)
 
     def set_tab(t):
-        if t in BUILT:
+        if t in PAGES:
             state["tab"] = t
+            ctx.settings.data["main_tab"] = t
+            ctx.settings.save()
 
     def set_char(n):
         state["char"], state["run"], state["compare"], state["act"] = n, None, None, None
@@ -74,7 +81,20 @@ def main_page(ctx) -> None:
 
     def set_league(l):
         state["league"] = l
-        set_char(None)
+        state["char"], state["run"], state["compare"], state["act"] = None, None, None, None
+
+    def mark(slot):
+        """Ascendancy: tick (or untick) a later ascension by hand; the log only shows the first."""
+        if not state["char"]:
+            return
+        marks = ctx.store.get("ascension_marks", {}) or {}
+        mine = marks.setdefault(state["char"], {})
+        key = str(slot)
+        if key in mine:
+            del mine[key]
+        else:
+            mine[key] = datetime.now().isoformat(timespec="minutes")
+        ctx.store.put("ascension_marks", marks)
 
     on("tab", set_tab)
     on("char", set_char)
@@ -82,6 +102,8 @@ def main_page(ctx) -> None:
     on("run", lambda r: state.update(run=r, compare=None, act=None))
     on("compare", lambda r: state.update(compare=r))
     on("act", lambda a: state.update(act=None if state["act"] == a else a))
+    on("mark", mark)
+    on("link", lambda k: LINKS.get(k) and webbrowser.open(LINKS[k]))
     ui.on("tracker", lambda: ctx.windows.open_tracker())
     ui.on("update", lambda: ctx.updater and ctx.updater.install())
     draw()
@@ -99,7 +121,6 @@ def render(ctx, rec: Records, state) -> str:
     cs = rec.characters(league)
     c = rec.character(state["char"]) if state["char"] else None
 
-    # top bar
     lsel = _select("league", [(l, l) for l in rec.leagues()], league)
     copts = [(x["name"], f'{x["name"]} · {x["class"]} {x["level"]}') for x in cs] or [("", "No characters yet")]
     csel = _select("char", copts, state["char"] or "")
@@ -108,109 +129,105 @@ def render(ctx, rec: Records, state) -> str:
     if u and u.status == "available":
         upd = f'<a class="ma-btn upd" onclick="emitEvent(\'update\')" title="Version {esc(u.latest)} is out. Click to update.">Update</a>'
     top = (f'<div class="ma-top"><span class="ma-word gold">Aspirant’s Record</span>'
-           f'<label class="ma-pick">LEAGUE {lsel}</label><label class="ma-pick">CHARACTER {csel}</label>'
+           f'<label class="ma-pick"><span>LEAGUE</span>{lsel}</label><label class="ma-pick"><span>CHARACTER</span>{csel}</label>'
            f'<span class="ma-sp"></span>{upd}<a class="ma-btn" onclick="emitEvent(\'tracker\')">Open Campaign Tracker</a></div>')
 
-    # tabs
-    tabs = []
-    for key, label in TABS:
-        if key not in BUILT:
-            tabs.append(f'<span class="ma-tab off" title="Coming in a later update">{label}</span>')
-        else:
-            on = " on" if key == tab else ""
-            tabs.append(f'<a class="ma-tab{on}" onclick="emitEvent(\'tab\', \'{key}\')">{label}</a>')
+    tabs = "".join(f'<a class="ma-tab{" on" if key == tab else ""}" onclick="emitEvent(\'tab\', \'{key}\')">{label}</a>'
+                   for key, label in TABS)
     live = ctx.watcher is not None
-    watch = (f'<span class="ma-watch"><i style="{"" if live else "background:#7a6e5a"}"></i>'
+    watch = (f'<span class="ma-watch"><i class="{"" if live else "off"}"></i>'
              f'<b style="font-weight:400">{"Watching Client.txt" if live else "Client.txt not found"}</b></span>')
-    tabrow = f'<div class="ma-tabs">{"".join(tabs)}{watch}</div>'
+    tabrow = f'<div class="ma-tabs">{tabs}{watch}</div>'
 
     league_page = tab in LEAGUE_PAGES
-    left = _left(rec, state, c, cs, league_page)
+    left = _left(ctx, rec, state, c, cs, league_page)
     if not c and not league_page:
         page = ('<div class="pg"><div class="empty" style="margin:40px auto">No characters in this league yet. '
                 'They appear here after their first level-up.</div></div>')
     else:
-        page = pages.PAGES[tab](ctx, rec, state, c)
+        page = PAGES[tab](ctx, rec, state, c)
     return f'<div class="ma">{top}{tabrow}<div class="ma-body">{left}{page}</div></div>'
 
 
-def _st(label: str, value: str) -> str:
-    return f'<div class="lp-st"><span>{label}</span><span>{value}</span></div>'
+def _kv(label: str, value: str, cls: str = "", click: str = "") -> str:
+    on = f' onclick="{click}"' if click else ""
+    return f'<div class="kv2 {cls}{" click" if click else ""}"{on}><span>{label}</span><span>{value}</span></div>'
 
 
-def _left(rec: Records, state, c, cs, league_page: bool) -> str:
+def _sec(title: str, body: str, grow: bool = False, right: str = "") -> str:
+    return (f'<div class="lp-sec{" grow" if grow else ""}"><div class="sh"><span>{title}</span><span>{right}</span></div>'
+            f'<div class="card">{body}</div></div>')
+
+
+def _tile(k: str, v: str, cls: str = "") -> str:
+    return f'<div class="tile"><div class="k">{k}</div><div class="v {cls}">{v}</div></div>'
+
+
+def _left(ctx, rec: Records, state, c, cs, league_page: bool) -> str:
     league = state["league"]
     out = []
     sessions = rec.sessions(league)
     if league_page or not c:
         out.append('<div class="lp-banner"><div class="lp-name gold">All characters</div>'
-                   f'<div class="lp-bar">{len(cs)} character{"s" if len(cs) != 1 else ""} this league</div>'
-                   f'<div class="lp-bar dim">{esc(league)}</div></div>')
-        played = sum(x["played"] for x in cs)
-        out.append('<div class="lp-h">Record</div>')
-        out.append(_st("Time played", hm(played)))
-        out.append(_st("Deaths", f'{sum(x["deaths"] for x in cs):,}'))
-        out.append(_st("Maps run", f'{sum(x["maps"] for x in cs):,}'))
-        out.append(_st("Highest level", str(max((x["level"] for x in cs), default=0) or "—")))
-        out.append(_st("Ascended", str(sum(1 for x in cs if x["ascended"]))))
-        out.append('<div class="lp-h">This league</div>')
-        out.append(_st("Sessions", str(len(sessions))))
-        if sessions:
-            out.append(_st("Last session", f'{day(sessions[0]["start"])} · {hm(sessions[0]["played"])}'))
+                   f'<div class="lp-sub">{len(cs)} character{"s" if len(cs) != 1 else ""} this league</div>'
+                   f'<div class="lp-tags"><span class="tag dim">{esc(league)}</span></div></div>')
+        out.append('<div class="tiles">'
+                   + _tile("Played", hm(sum(x["played"] for x in cs)))
+                   + _tile("Deaths", f'{sum(x["deaths"] for x in cs):,}', "neg")
+                   + _tile("Maps", f'{sum(x["maps"] for x in cs):,}')
+                   + _tile("Top level", str(max((x["level"] for x in cs), default=0) or "—")) + '</div>')
+        first = min((x["first"] for x in cs), default=None)
+        days = len({s["start"].date() for s in sessions})
+        out.append(_sec("This league", _kv("Started", day(first)) + _kv("Days played", str(days))
+                        + _kv("Sessions", str(len(sessions)))
+                        + _kv("Ascended", f'{sum(1 for x in cs if x["ascended"])} of {len(cs)}')))
     else:
-        t = rec.timeline(c["name"])
         asc = c["ascended"]
+        tags = (f'<span class="tag gold">{esc(asc[1]) if asc else esc(c["base"])}</span>'
+                f'<span class="tag dim">{esc(c["league"])}</span>')
         out.append(f'<div class="lp-banner"><div class="lp-name gold">{esc(c["name"])}</div>'
-                   f'<div class="lp-bar">Level {c["level"]} · {esc(c["base"])}</div>'
-                   f'<div class="lp-bar">{esc(asc[1]) if asc else "Not yet ascended"}</div>'
-                   f'<div class="lp-bar dim">{esc(c["league"])}</div></div>')
-        out.append('<div class="lp-h">Record</div>')
-        out.append(_st("Time played", hm(c["played"])))
-        out.append(_st("Deaths", f'{c["deaths"]:,}'))
-        out.append(_st("Maps run", f'{c["maps"]:,}'))
-        out.append(_st("Campaign", hm(t["campaign"][2]) if t["campaign"] else "Not finished"))
-        out.append(_st("First ascension", f'at {hm(t["ascended"][0])}' if t["ascended"] else "—"))
-        out.append(_st("Last played", ago(c["last"])))
+                   f'<div class="lp-sub">Level {c["level"]} {esc(c["base"])} · last played {_ago_l(c["last"])}</div>'
+                   f'<div class="lp-tags">{tags}</div></div>')
+        t = rec.timeline(c["name"])
+        out.append('<div class="tiles">'
+                   + _tile("Played", hm(c["played"]))
+                   + _tile("Deaths", f'{c["deaths"]:,}', "neg" if c["deaths"] else "")
+                   + _tile("Maps", f'{c["maps"]:,}')
+                   + _tile("Campaign", hm(t["campaign"][2]) if t["campaign"] else "—") + '</div>')
         mine = [s for s in sessions if s["chars"].get(c["name"])]
         if mine:
             s = mine[0]
             gained = sum(1 for ts, lv, cls in c["levels"] if s["start"] <= ts <= s["end"])
             maps = sum(1 for m in rec.maps_of(c["name"]) if s["start"] <= m["start"] <= s["end"])
-            out.append('<div class="lp-h">This session</div>')
-            out.append(_st("Played", f'{hm(s["chars"][c["name"]])} · {day(s["start"])}'))
-            out.append(_st("Levels gained", str(gained)))
-            out.append(_st("Maps · Deaths", f'{maps} · {s["deaths"]}'))
+            title = "This session" if (datetime.now() - s["end"]).total_seconds() < 3600 else "Last session"
+            out.append(_sec(title, _kv("Played", hm(s["chars"][c["name"]])) + _kv("Levels gained", str(gained))
+                            + _kv("Maps", str(maps)) + _kv("Deaths", str(s["deaths"])), right=day(s["start"])))
 
     # personal bests (league wide)
-    runs = [r for r in rec.runs() if r["full"] and r["character"] in {x["name"] for x in cs}]
+    names = {x["name"] for x in cs}
+    runs = [r for r in rec.runs() if r["full"] and r["character"] in names]
     best = min(runs, key=lambda r: r["total"], default=None)
-    maps = [m for m in rec.maps_of(league=league) if m["seconds"] > 30]
+    maps = [m for m in rec.maps_of(league=league) if m["seconds"] > 30 and m["character"] in names]
     fast = min(maps, key=lambda m: m["seconds"], default=None)
     days: dict = {}
     for m in maps:
         days[m["start"].date()] = days.get(m["start"].date(), 0) + 1
     bday = max(days.items(), key=lambda kv: kv[1], default=None)
     longest = max(sessions, key=lambda s: s["played"], default=None)
-    out.append('<div class="lp-h">Personal bests</div>')
-    out.append(_st("Best campaign", f'{hm(best["total"])}' if best else "—"))
-    out.append(_st("Fastest map", f'{_mmss(fast["seconds"])} · {esc(fast["name"])}' if fast else "—"))
-    out.append(_st("Best map day", f'{bday[1]} maps · {bday[0]:%b %d}' if bday else "—"))
-    out.append(_st("Longest session", hm(longest["played"]) if longest else "—"))
+    out.append(_sec("Personal bests",
+                    _kv("Best campaign", hm(best["total"]) if best else "—")
+                    + _kv("Fastest map", f'{mmss(fast["seconds"])} · {esc(fast["name"])}' if fast else "—")
+                    + _kv("Best map day", f'{bday[1]} maps · {bday[0]:%b} {bday[0].day}' if bday else "—")
+                    + _kv("Longest session", hm(longest["played"]) if longest else "—")))
 
-    out.append('<div class="lp-h">Recent characters</div>')
-    for x in cs[:5]:
-        out.append(f'<div class="lp-rc"><a onclick="emitEvent(\'char\', {_js(x["name"])})">{esc(x["name"])}</a>'
-                   f'<span>{esc(x["class"])} {x["level"]}</span></div>')
+    rc = "".join(_kv(esc(x["name"]), f'{esc(x["class"])} {x["level"]}', "cur" if x["name"] == state["char"] and not league_page else "",
+                     click=f"emitEvent('char', {js(x['name'])})") for x in cs)
+    out.append(_sec("Characters", f'<div class="tbody">{rc}</div>', grow=True, right=str(len(cs))))
     out.append('<div class="lp-foot">Reads Client.txt only. Never writes game files. '
                'Not affiliated with Grinding Gear Games.</div>')
     return f'<div class="lp">{"".join(out)}</div>'
 
 
-def _mmss(s: float) -> str:
-    s = int(round(s))
-    return f"{s // 60}:{s % 60:02d}"
-
-
-def _js(text: str) -> str:
-    import json
-    return esc(json.dumps(text))
+def _ago_l(ts) -> str:
+    a = ago(ts)
+    return a.lower() if a.endswith("ago") or a == "Just now" else a

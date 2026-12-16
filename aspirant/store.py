@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS deaths (character TEXT, ts TEXT, area_id TEXT, PRIMAR
 CREATE TABLE IF NOT EXISTS levels (character TEXT, class TEXT, level INTEGER, ts TEXT, PRIMARY KEY (character, level, ts));
 CREATE TABLE IF NOT EXISTS stints (start TEXT, area_id TEXT, name TEXT, kind TEXT, character TEXT, seconds REAL,
                                    PRIMARY KEY (start, area_id));
+CREATE TABLE IF NOT EXISTS rewards (character TEXT, ts TEXT, kind TEXT, text TEXT, area_id TEXT, area_name TEXT,
+                                   PRIMARY KEY (ts, kind, text));
 CREATE INDEX IF NOT EXISTS stints_char ON stints (character, start);
 """
 
@@ -30,10 +32,12 @@ class Store:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.executescript(SCHEMA)
-        try:                                       # older files: where each death happened, by name
-            self.db.execute("ALTER TABLE deaths ADD COLUMN area_name TEXT")
-        except sqlite3.OperationalError:
-            pass
+        for sql in ("ALTER TABLE deaths ADD COLUMN area_name TEXT",      # older files: where each death happened
+                    "ALTER TABLE stints ADD COLUMN level INTEGER"):       # and each zone's area level
+            try:
+                self.db.execute(sql)
+            except sqlite3.OperationalError:
+                pass
         self.lock = threading.Lock()
 
     # ---- meta (log offset, live-run cache)
@@ -55,7 +59,7 @@ class Store:
         """Forget everything worked out from the log, so it's read again from the top.
         Used when an update changes how the log is understood. Settings are untouched."""
         with self.lock:
-            for t in ("runs", "visits", "deaths", "maps", "levels", "stints"):
+            for t in ("runs", "visits", "deaths", "maps", "levels", "stints", "rewards"):
                 self.db.execute(f"DELETE FROM {t}")
             self.db.execute("DELETE FROM meta WHERE key IN ('offset','live_run','current_char','death_adjust','last_event','last_level')")
             self.db.commit()
@@ -80,17 +84,23 @@ class Store:
         with self.lock:
             self.db.execute("INSERT OR IGNORE INTO levels VALUES (?,?,?,?)", (character, char_class, level, ts.isoformat()))
 
-    def add_stint(self, start: datetime, area_id: str, name: str, kind: str, character: str | None, seconds: float) -> None:
+    def add_stint(self, start: datetime, area_id: str, name: str, kind: str, character: str | None, seconds: float,
+                  level: int = 0) -> None:
         with self.lock:
-            self.db.execute("INSERT OR REPLACE INTO stints VALUES (?,?,?,?,?,?)",
-                            (start.isoformat(), area_id, name, kind, character, seconds))
+            self.db.execute("INSERT OR REPLACE INTO stints (start, area_id, name, kind, character, seconds, level) "
+                            "VALUES (?,?,?,?,?,?,?)", (start.isoformat(), area_id, name, kind, character, seconds, level))
+
+    def add_reward(self, character: str | None, ts: datetime, kind: str, text: str, area_id: str, area_name: str) -> None:
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO rewards VALUES (?,?,?,?,?,?)",
+                            (character, ts.isoformat(), kind, text, area_id, area_name))
 
     def recredit(self, since: datetime, old: str, new: str) -> None:
         """Time and maps since a login were credited to the character played before it; a level-up
         just showed it was another one. Client.txt doesn't say who you log in as."""
         with self.lock:
-            for table in ("stints", "maps"):
-                self.db.execute(f"UPDATE {table} SET character=? WHERE character=? AND start>=?",
+            for table, col in (("stints", "start"), ("maps", "start"), ("rewards", "ts")):
+                self.db.execute(f"UPDATE {table} SET character=? WHERE character=? AND {col}>=?",
                                 (new, old, since.isoformat()))
 
     def query(self, sql: str, args: tuple = ()) -> list[tuple]:

@@ -4,6 +4,7 @@ Results are cached and rebuilt at most every few seconds, so redrawing a page is
 """
 from __future__ import annotations
 
+import re
 import threading
 import time
 from collections import Counter, defaultdict
@@ -32,6 +33,39 @@ def league_of(ts: datetime | None) -> str:
 
 def parse(s: str | None) -> datetime | None:
     return datetime.fromisoformat(s) if s else None
+
+
+_NUM = re.compile(r"^(a|an|\d+) ")
+_TAG = re.compile(r"\[(?:[^|\]]*\|)?([^\]]*)\]")
+
+
+def parse_reward(character, ts, kind, text, area_id, area_name) -> dict:
+    """'2 Passive Skill Points' -> passive 2; '3 Breach Atlas Skill Points' -> atlas Breach 3;
+    'a Genesis Tree Ring Skill Point' -> genesis Ring 1; '+10% to [Resistances|Cold Resistance]' -> bonus."""
+    r = {"character": character, "ts": ts, "area_id": area_id, "area": area_name, "kind": kind, "text": text,
+         "type": "key" if kind == "key" else "bonus", "group": "", "points": 0}
+    if kind == "key":
+        r["group"], r["points"] = text, 1
+        return r
+    m = _NUM.match(text)
+    n = 1 if m and m.group(1) in ("a", "an") else int(m.group(1)) if m else 0
+    rest = text[m.end():] if m else text
+    rest = re.sub(r"Skill Points?$", "", rest).strip()
+    if m and text.endswith(("Skill Point", "Skill Points")):
+        r["points"] = n
+        if rest == "Passive":
+            r["type"] = "passive"
+        elif rest == "Weapon Set Passive":
+            r["type"] = "weapon"
+        elif rest.startswith("Genesis Tree"):
+            r["type"], r["group"] = "genesis", rest[len("Genesis Tree"):].strip() or "General"
+        elif rest.endswith("Atlas"):
+            r["type"], r["group"] = "atlas", rest[:-len("Atlas")].strip() or "General"
+        else:
+            r["type"], r["group"] = "other_points", rest
+        return r
+    r["text"] = _TAG.sub(lambda mm: mm.group(1), text)
+    return r
 
 
 class Records:
@@ -65,12 +99,42 @@ class Records:
         for m in maps:
             m["start"] = parse(m["start"])
             m["tier"] = areas.map_tier(m["area_id"], m["level"])
+        rewards = [parse_reward(ch, parse(ts), kind, text, aid or "", nm or "") for ch, ts, kind, text, aid, nm in
+                   q("SELECT character, ts, kind, text, area_id, area_name FROM rewards ORDER BY ts")]
+        levels_by = {}
+        for st in q("SELECT start, level FROM stints"):
+            levels_by[st[0]] = st[1] or 0
         runs = self.ctx.store.runs()
         for r in runs:
             r["started"], r["finished"] = parse(r["started"]), parse(r["finished"])
-        return {"stints": stints, "levels": levels, "deaths": deaths, "maps": maps, "runs": runs,
+        return {"stints": stints, "levels": levels, "deaths": deaths, "maps": maps, "runs": runs, "rewards": rewards,
+                "trials": self._trials(stints, deaths, levels_by),
                 "chars": self._characters(stints, levels, deaths, maps, runs),
                 "sessions": self._sessions(stints, deaths, maps, levels)}
+
+    def _trials(self, stints, deaths, levels_by) -> list[dict]:
+        """Trial runs: back-to-back zones of the same trial (Sekhemas or Chaos) for one character."""
+        out: list[dict] = []
+        cur = None
+        for start, aid, name, kind, ch, secs in stints:
+            trial = areas.trial_of(aid) if kind == "trial" else None
+            if trial and cur and cur["trial"] == trial and cur["character"] == ch \
+                    and (start - cur["end"]).total_seconds() < 300:
+                cur["end"] = start + timedelta(seconds=secs)
+                cur["seconds"] += secs
+                cur["rooms"] += 1
+                cur["level"] = max(cur["level"], levels_by.get(start.isoformat(), 0))
+                continue
+            if trial:
+                cur = {"trial": trial, "character": ch, "start": start, "end": start + timedelta(seconds=secs),
+                       "seconds": secs, "rooms": 1, "name": name, "level": levels_by.get(start.isoformat(), 0)}
+                out.append(cur)
+            elif kind not in ("hideout", "town"):
+                cur = None
+        for r in out:
+            r["deaths"] = sum(1 for ch, ts, a, n in deaths if ch == r["character"] and r["start"] <= ts <= r["end"])
+            r["league"] = league_of(r["start"])
+        return out
 
     # ------------------------------------------------------------------ characters
     def _characters(self, stints, levels, deaths, maps, runs) -> dict[str, dict]:
@@ -175,6 +239,22 @@ class Records:
 
     def stints_of(self, league: str) -> list[tuple]:
         return [s for s in self._fresh()["stints"] if league == ALL or league_of(s[0]) == league]
+
+    def rewards_of(self, name: str | None = None, league: str | None = None) -> list[dict]:
+        rs = self._fresh()["rewards"]
+        if name:
+            return [r for r in rs if r["character"] == name]
+        if league and league != ALL:
+            return [r for r in rs if league_of(r["ts"]) == league]
+        return rs
+
+    def trials_of(self, name: str | None = None, league: str | None = None) -> list[dict]:
+        ts = self._fresh()["trials"]
+        if name:
+            return [t for t in ts if t["character"] == name]
+        if league and league != ALL:
+            return [t for t in ts if t["league"] == league]
+        return ts
 
     def runs(self, complete_only: bool = True) -> list[dict]:
         return [r for r in self._fresh()["runs"] if r["status"] == "complete" or not complete_only]

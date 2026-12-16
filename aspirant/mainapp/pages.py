@@ -1,6 +1,6 @@
-"""The Main App's first pages: Journey, Campaign, Maps (character) and Characters (league).
+"""The Main App's pages.
 
-Every page is built from boxes (title on the top border) holding tables. Tables never scroll:
+Every page is built from sections (a label row, then a rounded card) holding tables. Tables never scroll:
 rows that don't fit drop out whole.
 """
 from __future__ import annotations
@@ -18,10 +18,16 @@ ROMAN = ["I", "II", "III", "IV", "V", "VI"]
 
 
 # ---------------------------------------------------------------- building blocks
-def box(title: str, body: str, grow: bool = False, note: str = "", right: str = "", style: str = "") -> str:
+def box(title: str, body: str, grow: bool = False, note: str = "", right: str = "", style: str = "", pad: bool = False) -> str:
+    """A section: small label row (title, note, right-hand text), then a rounded card."""
     n = f"<i>{note}</i>" if note else ""
-    r = f'<span class="br">{right}</span>' if right else ""
-    return f'<div class="box{" grow" if grow else ""}" style="{style}"><span class="bt">{title}{n}</span>{r}{body}</div>'
+    return (f'<div class="sec{" grow" if grow else ""}" style="{style}"><div class="sh"><span>{title}{n}</span><span>{right}</span></div>'
+            f'<div class="card{" pad" if pad else ""}">{body}</div></div>')
+
+
+def tile(k: str, v: str, cls: str = "", sub: str = "") -> str:
+    s = f'<div class="s">{sub}</div>' if sub else ""
+    return f'<div class="tile"><div class="k">{k}</div><div class="v {cls}">{v}</div>{s}</div>'
 
 
 def table(cols: str, head: list[str], rows: list[str], right: set[int] = frozenset(), empty: str = "Nothing yet.") -> str:
@@ -42,10 +48,12 @@ def kv(pairs: list[tuple[str, str]]) -> str:
     return "".join(f'<div class="kv"><span>{k}</span><span>{v}</span></div>' for k, v in pairs)
 
 
-def header(title: str, subtitle: str, chips: list[tuple[str, str]] = ()) -> str:
-    ch = "".join(f'<span class="chip"><span class="grey">{k}</span><b>{v}</b></span>' for k, v in chips)
-    return (f'<div class="ph"><h1 class="gold">{title}</h1><span class="it">{subtitle}</span>'
-            f'<span class="chips">{ch}</span></div>')
+def header(title: str, subtitle: str, chips=(), note: str = "") -> str:
+    """Page title + italic subtitle, summary tiles on the right. A chip may be (label, value) or (label, value, class)."""
+    ch = "".join(tile(c[0], c[1], c[2] if len(c) > 2 else "") for c in chips)
+    nt = f'<span class="note">{note}</span>' if note else ""
+    return (f'<div class="ph"><div class="tt"><h1 class="gold">{title}</h1><span class="it">{subtitle}</span>{nt}</div>'
+            f'<div class="chips">{ch}</div></div>')
 
 
 def cols(*columns: str, template: str = "repeat(3, minmax(0,1fr))") -> str:
@@ -53,8 +61,9 @@ def cols(*columns: str, template: str = "repeat(3, minmax(0,1fr))") -> str:
             + "".join(f'<div class="col">{c}</div>' for c in columns) + "</div>")
 
 
-def roman(act: str) -> str:
-    return act
+def _ago_l(ts) -> str:
+    a = ago(ts)
+    return a.lower() if a.endswith("ago") or a == "Just now" else a
 
 
 # ---------------------------------------------------------------- Journey
@@ -65,11 +74,16 @@ def journey(ctx, rec, state, c) -> str:
     asc = c["ascended"]
     cls = asc[1] if asc else c["base"]
     since = c["levels"][-1][0] if c["levels"] else None
-    sub = f'Level {c["level"]} {esc(cls)} · {esc(c["league"])} · {hm(c["played"])} played'
-    hdr = (f'<div class="jh">{img}<div class="in"><div><div class="nm gold">{esc(c["name"])}</div>'
-           f'<div class="sub">{sub}</div></div>'
-           f'<div class="plaque"><span class="l">LEVEL</span><span class="v gold">{c["level"]}</span>'
-           f'<span class="s">Reached {day(since)}</span></div></div></div>')
+    sub = f'Level {c["level"]} {esc(cls)}'
+    tags = (f'<span class="tag gold">{esc(asc[1]) if asc else esc(c["base"])}</span>'
+            + (f'<span class="tag">{esc(c["base"])}</span>' if asc else "")
+            + f'<span class="tag dim">{esc(c["league"])}</span>')
+    lvl_tile = tile("Level", f'<span class="gold">{c["level"]}</span>', sub="Reached " + day(since))
+    hdr = (f'<div class="hero">{img}<div class="in"><div class="who"><div class="nm gold">{esc(c["name"])}</div>'
+           f'<div class="sub">{sub}</div><div class="tags">{tags}</div></div>'
+           f'<div class="big">{lvl_tile}'
+           f'{tile("Played", hm(c["played"]), sub=str(len(c["levels"])) + " level-ups")}'
+           f'{tile("Deaths", str(c["deaths"]), sub=str(c["maps"]) + " maps")}</div></div></div>')
 
     # milestones
     ms = []
@@ -86,10 +100,10 @@ def journey(ctx, rec, state, c) -> str:
         ms.append('<span class="grey">Milestones appear here as you reach them.</span>')
     where = f' · {esc(c["last_area"])}' if c["last_area"] else ""
     mile = (f'<div class="mile"><span class="h">Milestones</span>{"<span class=gap>·</span>".join(ms)}'
-            f'<span class="last">Last seen {ago(c["last"]).lower() if ago(c["last"]) != "Just now" else "just now"}{where}</span></div>')
+            f'<span class="last">Last seen {_ago_l(c["last"])}{where}</span></div>')
 
-    graph = box("Levelling", _graph(t, c), note="level by hours played (log scale)", style="height:200px;flex:none")
-    return (f'<div class="pg">{hdr}{mile}<div style="display:flex;flex-direction:column;gap:16px;flex:1;min-height:0">'
+    graph = box("Levelling", _graph(t, c), note="level by hours played (log scale)", grow=True, style="flex:0 0 200px")
+    return (f'<div class="pg">{hdr}{mile}<div style="display:flex;flex-direction:column;gap:14px;flex:1;min-height:0">'
             f'{graph}{cols(box("Chronicle", _chronicle(t, c), grow=True), box("Level pace", _pace(t), grow=True, note="every 10 levels"), box("Feats", _feats(rec, t, c), grow=True), template="minmax(0,1.45fr) minmax(0,1fr) minmax(0,1fr)")}'
             f'</div></div>')
 
@@ -201,7 +215,7 @@ def _pace(t) -> str:
         rows.append(row(cs, [f"{prev[1]}–{lv}", hm(took), hm(p), day(ts)], {1, 2, 3}))
         prev = (p, lv)
     rows.reverse()
-    return table(cs, ["Levels", "Took", "Played at", "Date"], rows, {1, 2, 3}, "Level 10 is the first mark.")
+    return table(cs, ["Levels", "Took", "At", "Date"], rows, {1, 2, 3}, "Level 10 is the first mark.")
 
 
 TIER = {"gold": "#e8c04a", "silver": "#c8c8c8", "bronze": "#c08850", "red": "#e07a64"}
@@ -245,7 +259,7 @@ def _feats(rec, t, c) -> str:
             feats.append(("red", "Nemesis", f"{esc(nm)} · {k} deaths"))
     cs = "16px auto minmax(0,1fr)"
     rows = [f'<div class="tr" style="grid-template-columns:{cs}"><span class="ring" style="border-color:{TIER[tier]}"></span>'
-            f'<span class="nm" style="color:{TIER[tier]}">{name}</span><span class="r grey">{detail}</span></div>'
+            f'<span class="fn" style="color:{TIER[tier]}">{name}</span><span class="r grey">{detail}</span></div>'
             for tier, name, detail in feats]
     body = "".join(rows) or '<div class="empty">Feats are earned as you play.</div>'
     return f'<div class="tbl feat"><div class="tbody">{body}</div></div>'
@@ -278,7 +292,7 @@ def campaign(ctx, rec, state, c) -> str:
     opts = "".join(f'<option value="{esc(r["id"])}"{" selected" if cmp_run and r["id"] == cmp_run["id"] else ""}>'
                    f'{esc(r["character"])} · {hm(r["total"])} · {day(r["started"])}</option>'
                    for r in sorted(full, key=lambda r: r["total"]))
-    picker = (f'<div class="sel-in"><span class="cz" style="color:#d9a35a;font-size:12.5px;letter-spacing:1px">COMPARE WITH</span>'
+    picker = (f'<div class="sel-in"><span class="k">COMPARE WITH</span>'
               f'<select onchange="emitEvent(\'compare\', this.value)">{opts or "<option>No other full runs yet</option>"}</select>'
               f'<span class="dim">Diffs are this run minus the one you pick. Green is faster.</span></div>')
 
@@ -289,9 +303,9 @@ def campaign(ctx, rec, state, c) -> str:
         status = "Full" if r["full"] else ("Complete" if r["status"] == "complete" else "Stopped" if r["finished"] else "Live")
         rrows.append(row(rc, [day(r["started"]), status, hm(r["total"]), str(r["deaths"] or 0)], {2, 3},
                          cls="sel" if r["id"] == run["id"] else "", click=f"emitEvent('run', {js(r['id'])})"))
-    runs_box = box("Campaign runs", table(rc, ["Date", "Run", "Time", "Deaths"], rrows, {2, 3}), note="click to open")
+    runs_box = box("Campaign runs", table(rc, ["Date", "Run", "Time", "Dth"], rrows, {2, 3}), note="click to open")
 
-    ac = "26px minmax(0,1fr) minmax(0,1fr) 54px 42px"
+    ac = "26px minmax(64px,1fr) minmax(0,1fr) 50px 36px"
     arows = []
     for a in acts:
         d = at[a] - ct[a] if a in ct else None
@@ -300,7 +314,7 @@ def campaign(ctx, rec, state, c) -> str:
     tot_d = (run["total"] - cmp_run["total"]) if cmp_run and run["full"] else None
     arows.append(row(ac, ["All", mmss(run["total"]), mmss(cmp_run["total"]) if cmp_run else "—", signed(tot_d),
                           str(sum(da.values()))], {1, 2, 3, 4}, cls="tot"))
-    acts_box = box("Acts", table(ac, ["Act", "This run", "Compared", "Diff", "Deaths"], arows, {1, 2, 3, 4}), grow=True)
+    acts_box = box("Acts", table(ac, ["Act", "This run", "Compared", "Diff", "Dth"], arows, {1, 2, 3, 4}), grow=True)
 
     # zones of the chosen act
     def agg(r):
@@ -439,9 +453,10 @@ def characters(ctx, rec, state, c) -> str:
     for st in rec.stints_of(league):
         kinds[st[3]] += st[5]
     tot = sum(kinds.values()) or 1
-    names = {"campaign": "Campaign", "map": "Maps", "hideout": "Hideout", "town": "Towns", "other": "Trials, league areas"}
+    names = {"campaign": "Campaign", "map": "Maps", "hideout": "Hideout", "town": "Towns", "trial": "Trials",
+             "league": "League content", "other": "Other"}
     wc = "minmax(0,1fr) 66px 40px"
-    wrows = [row(wc, [names.get(k, k), hm(v), f"{v / tot * 100:.0f}%"], {1, 2}) for k, v in kinds.most_common()]
+    wrows = [row(wc, [names.get(k, k), hm(v), f"{v / tot * 100:.0f}%"], {1, 2}) for k, v in kinds.most_common() if v >= 60]
     where_box = box("Where the time went", table(wc, ["Place", "Time", "Share"], wrows, {1, 2}))
 
     wd = [0.0] * 7

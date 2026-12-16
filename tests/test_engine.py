@@ -173,3 +173,29 @@ def test_a_new_characters_death_before_its_first_level_counts():
     assert e.deaths == {"PackWalker": 2}          # SomeoneElse is never counted or kept
     assert e.run.character == "PackWalker" and e.run.deaths == 2
     assert e.death_adjust == {}                    # the game's /deaths agreed, nothing to correct
+
+
+def test_rewards_and_keys_are_parsed():
+    from aspirant.parser import parse_line
+    e = parse_line("2026/12/11 15:12:26 1 a [INFO Client 1] : You have received 2 Passive Skill Points.")
+    assert e and e.kind == "reward" and e.name == "2 Passive Skill Points"
+    k = parse_line("2025/08/29 20:44:16 1 a [INFO Client 1] : Collected a Silver Key")
+    assert k and k.kind == "key" and k.name == "Silver"
+    # chat that mentions the words is never parsed
+    assert parse_line("2026/12/11 15:12:26 1 a [INFO Client 1] #Someone: You have received 2 Passive Skill Points") is None
+
+
+def test_reward_text_is_understood():
+    from aspirant.mainapp.data import parse_reward
+    assert parse_reward("x", None, "reward", "3 Breach Atlas Skill Points", "", "")["group"] == "Breach"
+    assert parse_reward("x", None, "reward", "a Genesis Tree Ring Skill Point", "", "")["points"] == 1
+    assert parse_reward("x", None, "reward", "+10% to [Resistances|Cold Resistance]", "", "")["text"] == "+10% to Cold Resistance"
+
+
+def test_config_login_section_is_never_read(tmp_path):
+    from aspirant.filters import read_config
+    p = tmp_path / "poe2_production_Config.ini"
+    p.write_text("[LOGIN]\naccount_name=secret\n[UI]\nitem_filter=abc\n", encoding="utf-8")
+    cfg = read_config(p)
+    assert "LOGIN" not in cfg and "secret" not in str(cfg)
+    assert cfg["UI"]["item_filter"] == "abc"
