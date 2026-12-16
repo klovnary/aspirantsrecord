@@ -2,7 +2,8 @@
 
 A desktop companion for Path of Exile 2. It reads the game's `Client.txt` log and keeps a record of each character's journey.
 
-- **Launcher**: opens the Campaign Tracker (the Main App comes later), the Death Counter from **Tools**, and your settings folder. Tick **Auto-open my pick** to skip it; the tracker's home button brings it back.
+- **Launcher**: opens the Main App and the Campaign Tracker (side by side if you like), the Death Counter from **Tools**, and your settings folder. Tick **Auto-open my pick** to skip it; the tracker's home button brings it back.
+- **Main App** (first pages): pick a league and a character, then **Journey** (milestones, levelling graph, chronicle, level pace, feats), **Campaign** (runs, acts and zones compared with any other full run, best splits), **Maps** (latest day, by tier, most run) and **Characters** (everyone this league, sessions, where the time went, hours by weekday, deadliest places). Leagues are told apart by date. Played time and maps after a login go to whoever levels up first, since the log doesn't say who you logged in as. The other tabs come in later updates.
 - **Campaign Tracker** (compact window):
   - campaign timer, with loading and AFK time taken out
   - act strip (I–VI) with each act's difference from your last campaign

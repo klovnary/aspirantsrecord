@@ -27,7 +27,7 @@ from .windows import Windows
 
 # Bump when an update changes how the log is read: the next start re-reads Client.txt from the
 # top (about 10 s) so earlier sessions get the new rules too.
-ENGINE_REV = 5
+ENGINE_REV = 8
 GAME_EXES = {"pathofexile.exe", "pathofexile_x64.exe", "pathofexilesteam.exe", "pathofexile_x64steam.exe"}
 ASSETS = Path(__file__).parent / "assets"
 ART_DIR = data_dir() / "art"          # your own key art goes here (GGG's art isn't shipped with the app)
@@ -167,6 +167,11 @@ def main() -> None:
     @ui.page("/tracker", title="Campaign Tracker")
     def _tracker():
         tracker_page(ctx)
+
+    @ui.page("/main", title="Aspirant's Record")
+    def _main():
+        from .mainapp.shell import main_page
+        main_page(ctx)
 
     @ui.page("/deaths", title="Death Counter")
     async def _deaths(client):

@@ -352,6 +352,7 @@ def launcher_page(ctx) -> None:
         ctx.windows.open_deaths()
 
     ui.on("tracker", lambda: ctx.windows.open_tracker())
+    ui.on("main", lambda: ctx.windows.open_main())
     ui.on("menu", menu)
     ui.on("tick", tick)
     ui.on("deaths", deaths)
@@ -384,9 +385,8 @@ def render_launcher(ctx, state) -> str:
     head = ('<div class="head"><div class="name gold">Aspirant’s Record</div><div class="rule"><i></i><b></b><i></i></div>'
             '<div class="tag">Promise is cheap.<br>The record keeps score.</div></div>')
     picks = ('<div class="picks">'
-             '<div class="pick off" title="The Main App is being built. It arrives in a later update.">'
-             '<span class="soon">COMING SOON</span><span class="t">Main App</span>'
-             '<span class="s">Characters, Progress and Endgame</span></div>'
+             '<a class="pick" onclick="emitEvent(\'main\')"><span class="t">Main App</span>'
+             '<span class="s">Characters, Progress and Endgame</span></a>'
              '<a class="pick" onclick="emitEvent(\'tracker\')"><span class="t">Campaign Tracker</span>'
              '<span class="s">Live Timer and Act Progress</span></a></div>')
     menu = ""

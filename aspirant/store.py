@@ -18,6 +18,10 @@ CREATE TABLE IF NOT EXISTS visits (run_id TEXT, seq INTEGER, area_id TEXT, name 
 CREATE TABLE IF NOT EXISTS maps   (key TEXT, start TEXT, character TEXT, area_id TEXT, name TEXT, level INTEGER,
                                    seconds REAL, deaths INTEGER, entries INTEGER, data TEXT, PRIMARY KEY (key, start));
 CREATE TABLE IF NOT EXISTS deaths (character TEXT, ts TEXT, area_id TEXT, PRIMARY KEY (character, ts));
+CREATE TABLE IF NOT EXISTS levels (character TEXT, class TEXT, level INTEGER, ts TEXT, PRIMARY KEY (character, level, ts));
+CREATE TABLE IF NOT EXISTS stints (start TEXT, area_id TEXT, name TEXT, kind TEXT, character TEXT, seconds REAL,
+                                   PRIMARY KEY (start, area_id));
+CREATE INDEX IF NOT EXISTS stints_char ON stints (character, start);
 """
 
 
@@ -26,6 +30,10 @@ class Store:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.executescript(SCHEMA)
+        try:                                       # older files: where each death happened, by name
+            self.db.execute("ALTER TABLE deaths ADD COLUMN area_name TEXT")
+        except sqlite3.OperationalError:
+            pass
         self.lock = threading.Lock()
 
     # ---- meta (log offset, live-run cache)
@@ -47,7 +55,7 @@ class Store:
         """Forget everything worked out from the log, so it's read again from the top.
         Used when an update changes how the log is understood. Settings are untouched."""
         with self.lock:
-            for t in ("runs", "visits", "deaths", "maps"):
+            for t in ("runs", "visits", "deaths", "maps", "levels", "stints"):
                 self.db.execute(f"DELETE FROM {t}")
             self.db.execute("DELETE FROM meta WHERE key IN ('offset','live_run','current_char','death_adjust','last_event','last_level')")
             self.db.commit()
@@ -63,9 +71,32 @@ class Store:
             rows = self.db.execute("SELECT data FROM maps ORDER BY start DESC LIMIT ?", (limit,)).fetchall()
         return [json.loads(r[0]) for r in reversed(rows)]
 
-    def add_death(self, character: str, ts: datetime, area_id: str) -> None:
+    def add_death(self, character: str, ts: datetime, area_id: str, area_name: str = "") -> None:
         with self.lock:
-            self.db.execute("INSERT OR IGNORE INTO deaths VALUES (?,?,?)", (character, ts.isoformat(), area_id))
+            self.db.execute("INSERT OR IGNORE INTO deaths (character, ts, area_id, area_name) VALUES (?,?,?,?)",
+                            (character, ts.isoformat(), area_id, area_name))
+
+    def add_level(self, character: str, char_class: str, level: int, ts: datetime) -> None:
+        with self.lock:
+            self.db.execute("INSERT OR IGNORE INTO levels VALUES (?,?,?,?)", (character, char_class, level, ts.isoformat()))
+
+    def add_stint(self, start: datetime, area_id: str, name: str, kind: str, character: str | None, seconds: float) -> None:
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO stints VALUES (?,?,?,?,?,?)",
+                            (start.isoformat(), area_id, name, kind, character, seconds))
+
+    def recredit(self, since: datetime, old: str, new: str) -> None:
+        """Time and maps since a login were credited to the character played before it; a level-up
+        just showed it was another one. Client.txt doesn't say who you log in as."""
+        with self.lock:
+            for table in ("stints", "maps"):
+                self.db.execute(f"UPDATE {table} SET character=? WHERE character=? AND start>=?",
+                                (new, old, since.isoformat()))
+
+    def query(self, sql: str, args: tuple = ()) -> list[tuple]:
+        """Read-only queries for the Main App."""
+        with self.lock:
+            return self.db.execute(sql, args).fetchall()
 
     def death_counts(self) -> dict[str, int]:
         with self.lock:
@@ -103,6 +134,29 @@ class Store:
         r.visits = [Visit(area_id=a, name=n, act=act, area_level=lv, arrived=p(ar), left=p(lf),
                           loading=ld or 0.0, elapsed_at_arrival=ea or 0.0) for a, n, act, lv, ar, lf, ld, ea in vis]
         return r
+
+    def runs(self) -> list[dict]:
+        """Every saved campaign run, newest first (for the Main App)."""
+        rows = self.query("SELECT id, character, char_class, level, status, started, finished, total_s, loading_s, deaths, "
+                          "EXISTS (SELECT 1 FROM visits v WHERE v.run_id = runs.id AND v.act = 'VI') "
+                          "FROM runs ORDER BY started DESC")
+        return [dict(zip(("id", "character", "char_class", "level", "status", "started", "finished",
+                          "total", "loading", "deaths", "full"), r)) for r in rows]
+
+    def run_zones(self, run_id: str, total: float) -> list[dict]:
+        """A run's zone visits with their time on the campaign clock (pauses and idle already left out):
+        a visit lasts from its arrival to the next arrival, minus that next loading screen."""
+        rows = self.query("SELECT area_id, name, act, arrived, loading_s, elapsed_at_arrival FROM visits "
+                          "WHERE run_id=? ORDER BY seq", (run_id,))
+        out = []
+        for i, (aid, name, act, arrived, loading, at) in enumerate(rows):
+            if i + 1 < len(rows):
+                secs = rows[i + 1][5] - at - (rows[i + 1][4] or 0)
+            else:
+                secs = total - at
+            out.append({"area_id": aid, "name": name, "act": act, "arrived": arrived,
+                        "loading": loading or 0.0, "at": at, "seconds": max(0.0, secs)})
+        return out
 
     def run_count(self) -> int:
         with self.lock:

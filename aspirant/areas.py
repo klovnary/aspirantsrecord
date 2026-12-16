@@ -69,3 +69,16 @@ def map_tier(area_id: str, area_level: int) -> str:
     if area_id.startswith("MapUnique"):
         return "Unique"
     return f"T{area_level - 64}" if area_level >= 65 else f"Lv {area_level}"
+
+
+def kind_of(area_id: str) -> str:
+    """Where the time went: map, hideout, town, campaign or other (league areas, trials...)."""
+    if is_map(area_id):
+        return "map"
+    if is_hideout(area_id):
+        return "hideout"
+    if is_town(area_id):
+        return "town"
+    if area_id.startswith(("G1_", "G2_", "G3_", "G4_", "G5_", "G6_", "P1_", "P2_", "P3_")):
+        return "campaign"
+    return "other"

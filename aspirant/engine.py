@@ -172,6 +172,9 @@ class Engine:
         self.last_run: dict | None = None   # comparison data: the finished run before the current one
         self.latest_complete: dict | None = None
         self.current_char: str | None = None
+        self._login: datetime | None = None          # last game start (login), and who levelled since
+        self._confirmed: set[str] = set()
+        self._scenes = False                          # seen a "[SCENE] Set Source" line (0.2 and later)
         self.chars: dict[str, tuple[str, int]] = {}
         self.deaths: dict[str, int] = {}
         self.session_deaths = 0
@@ -180,6 +183,8 @@ class Engine:
         self._pending: tuple[str, int, datetime] | None = None
         self._candidate: tuple[int, datetime] | None = None
         self._last_level: dict[str, datetime] = {}
+        self.area: tuple[str, str] = ("", "")              # (area_id, name) you're in now
+        self._stint: dict | None = None                     # current stretch of play in one area
         self._unclaimed: list[tuple[str, datetime]] = []   # deaths of names not (yet) known as yours
         self.death_adjust: dict[str, int] = {}             # corrections from the game's own /deaths count
         self._map_afk: datetime | None = None
@@ -203,6 +208,11 @@ class Engine:
                     cur = r.current()
                     if cur and cur.left is None:
                         cur.idle += gap
+            st = self._stint
+            if st and self.last_event and ev.kind != "opening":
+                gap = (ev.ts - self.last_event).total_seconds()
+                if gap > self.GAP:
+                    st["idle"] += gap
             m = self.map_cur
             if m and m.in_since and self.last_event and ev.kind != "opening":
                 gap = (ev.ts - self.last_event).total_seconds()
@@ -213,6 +223,10 @@ class Engine:
             self.version += 1
 
     def _end_afk(self, ts: datetime) -> None:
+        st = self._stint
+        if st and st.get("afk"):
+            st["idle"] += max(0.0, (ts - st["afk"]).total_seconds())
+            st["afk"] = None
         m = self.map_cur
         if m and m.in_since and self._map_afk:
             m.idle += max(0.0, (ts - self._map_afk).total_seconds())
@@ -232,14 +246,18 @@ class Engine:
             return
         if self.map_cur and self.map_cur.in_since and not self._map_afk:
             self._map_afk = ev.ts
+        if self._stint and not self._stint.get("afk"):
+            self._stint["afk"] = ev.ts
         r = self.run
         if r and r.status == "live" and not r.afk_since:
             r.afk_since = ev.ts
 
     def _on_opening(self, ev: Event) -> None:
+        self._login, self._confirmed = ev.ts, set()
         if self.last_event:
             self._end_afk(self.last_event)
             self._leave_map(self.last_event)
+            self._close_stint(self.last_event)
         self.session_deaths = 0
         self._pending = None
         r = self.run
@@ -252,6 +270,7 @@ class Engine:
     def _on_generating(self, ev: Event) -> None:
         self._end_afk(ev.ts)
         self._leave_map(ev.ts)
+        self._close_stint(ev.ts)
         self._seed = ev.seed
         r = self.run
         if r and r.status == "live":
@@ -259,14 +278,24 @@ class Engine:
             if cur and cur.left is None:
                 cur.left = ev.ts
         self._pending = (ev.area_id, ev.area_level, ev.ts)
+        if not self._scenes:
+            # Logs from before 0.2 (April 2025) have no "[SCENE] Set Source" line, so the zone
+            # starts here and only its id is known.
+            self.area = (ev.area_id, ev.area_id)
+            self._stint = {"start": ev.ts, "area_id": ev.area_id, "name": ev.area_id, "kind": areas.kind_of(ev.area_id),
+                           "character": self.current_char, "idle": 0.0, "afk": None}
 
     def _on_scene(self, ev: Event) -> None:
         if not self._pending:
             return
+        self._scenes = True
         area_id, area_level, gen_ts = self._pending
         self._pending = None
         loading = max(0.0, (ev.ts - gen_ts).total_seconds())
         self._enter_area(area_id, area_level, ev)
+        self.area = (area_id, ev.name)
+        self._stint = {"start": ev.ts, "area_id": area_id, "name": ev.name, "kind": areas.kind_of(area_id),
+                       "character": self.current_char, "idle": 0.0, "afk": None}
 
         if areas.is_campaign_start(area_id, area_level):
             if not self.run or self.run.status != "live":
@@ -303,7 +332,23 @@ class Engine:
 
     def _level(self, ev: Event) -> None:
         self.chars[ev.name] = (ev.char_class, ev.level)
+        prev = self.current_char
+        if prev and prev != ev.name and prev not in self._confirmed and self._login:
+            # Since this game start nobody but this character has levelled: the time so far was theirs.
+            if self.store:
+                self.store.recredit(self._login, prev, ev.name)
+            for m in self.maps:
+                if m.character == prev and m.start >= self._login:
+                    m.character = ev.name
+            if self._stint and self._stint["character"] == prev:
+                self._stint["character"] = ev.name
+        self._confirmed.add(ev.name)
         self.current_char = ev.name
+        if self.store:
+            self.store.add_level(ev.name, ev.char_class, ev.level, ev.ts)
+        st = self._stint
+        if st and st["character"] != ev.name and ev.level <= 2:
+            st["character"] = ev.name              # a brand-new character's first zone is theirs
         r = self.run
         if not r or r.status != "live":
             return
@@ -352,7 +397,7 @@ class Engine:
         if in_map and self.map_cur:
             self.map_cur.deaths += 1
         if self.store:
-            self.store.add_death(name, ts, r.current().area_id if r and r.current() else "")
+            self.store.add_death(name, ts, self.area[0], self.area[1])
         for cb in self.on_death:
             cb(name, self.deaths[name])
 
@@ -378,6 +423,16 @@ class Engine:
             self.death_adjust[name] = self.death_adjust.get(name, 0) + diff
             if self.store:
                 self.store.put("death_adjust", self.death_adjust)
+
+    def _close_stint(self, end: datetime) -> None:
+        st, self._stint = self._stint, None
+        if not st:
+            return
+        if st.get("afk"):
+            st["idle"] += max(0.0, (end - st["afk"]).total_seconds())
+        seconds = (end - st["start"]).total_seconds() - st["idle"]
+        if seconds > 0 and self.store:
+            self.store.add_stint(st["start"], st["area_id"], st["name"], st["kind"], st["character"], seconds)
 
     # ------------------------------------------------------------------ maps
     def _enter_area(self, area_id: str, area_level: int, ev: Event) -> None:

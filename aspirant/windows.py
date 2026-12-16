@@ -26,6 +26,7 @@ class Windows:
         self.tracker = None
         self.deaths = None
         self.launcher = None
+        self.main = None
         try:
             import webview  # noqa: F401
             self.webview = webview
@@ -60,7 +61,7 @@ class Windows:
 
     def open_windows(self) -> list[str]:
         """Which main windows are open, so an update can reopen the same ones."""
-        return [n for n, w in (("tracker", self.tracker), ("launcher", self.launcher)) if w] or ["tracker"]
+        return [n for n, w in (("tracker", self.tracker), ("launcher", self.launcher), ("main", self.main)) if w] or ["tracker"]
 
     def run_main_loop(self) -> None:
         """Opens the launcher (or the tracker, with "Auto-open my pick", or whatever was open before an
@@ -76,6 +77,8 @@ class Windows:
                     self._open_tracker_window()
                 if "launcher" in want:
                     self._open_launcher_window()
+                if "main" in want:
+                    self._open_main_window()
                 self.webview.start(private_mode=False, icon=str(ICON))
                 return
             except Exception as exc:   # e.g. WebView2 runtime missing
@@ -96,6 +99,10 @@ class Windows:
         if self.ctx.settings["deaths_mode"] == "window" and not self.deaths:
             threading.Timer(1.0, self.open_deaths).start()
 
+    def _open_main_window(self) -> None:
+        self.main = self._make("main", "Aspirant's Record", "/main", (720, 560))
+        self.main.events.closed += lambda: setattr(self, "main", None)
+
     def _tracker_closed(self) -> None:
         self.tracker = None
         if self.deaths and not self.launcher:
@@ -114,6 +121,16 @@ class Windows:
             self.focus_tracker()
         else:
             self._open_tracker_window()
+
+    def open_main(self) -> None:
+        """Launcher → Main App. Opens beside whatever is already open."""
+        if not self.webview:
+            ui_navigate("/main")
+            return
+        if self.main:
+            self._bring_up(self.main)
+        else:
+            self._open_main_window()
 
     def show_launcher(self) -> None:
         """Tracker's home button → bring the launcher up (opening it again if it was closed).

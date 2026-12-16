@@ -25,6 +25,7 @@ DEFAULTS = {
     "keep_on_top": False,
     "tracker": {"width": 360, "height": 520, "x": None, "y": None},
     "deaths": {"width": 360, "height": 260, "x": None, "y": None, "open": False},
+    "main": {"width": 1280, "height": 840, "x": None, "y": None},
     "deaths_mode": "attached",        # attached (inside the tracker) | window (its own window) | off
     "deaths_txt": True,               # write deaths.txt for an OBS text source
     "show_chat_strip": False,         # the "!deaths in chat" line (Twitch reply comes later, optional)
