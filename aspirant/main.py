@@ -133,7 +133,45 @@ def free_port(preferred: int = 0) -> int:
     return 0
 
 
+def take_over(port: int) -> None:
+    """One copy at a time: close any older AspirantsRecord.exe (but not our own one-file launcher
+    parent or children), then wait for its overlay port to free, so OBS never talks to a stale copy."""
+    if not getattr(sys, "frozen", False):
+        return                                    # running from source: python.exe is shared, leave it
+    try:
+        import psutil
+    except Exception:
+        return
+    me = psutil.Process()
+    ours = {me.pid} | {p.pid for p in me.parents()} | {c.pid for c in me.children(recursive=True)}
+    exe = Path(sys.executable).name.lower()
+    old = [p for p in psutil.process_iter(["name"]) if (p.info.get("name") or "").lower() == exe and p.pid not in ours]
+    for p in old:
+        try:
+            p.terminate()
+        except psutil.Error:
+            pass
+    gone, alive = psutil.wait_procs(old, timeout=4)
+    for p in alive:
+        try:
+            p.kill()
+        except psutil.Error:
+            pass
+    if old and port:
+        for _ in range(50):                        # up to ~5 s for Windows to release the port
+            if free_port(port) == port:
+                break
+            time.sleep(0.1)
+
+
 def main() -> None:
+    hidden = "--hidden" in sys.argv
+    preferred = 0
+    try:
+        preferred = int(Settings().data.get("port") or 0)
+    except Exception:
+        pass
+    take_over(preferred)
     ctx = Context()
     log = find_client_txt(ctx.settings)
     if log:
@@ -180,7 +218,12 @@ def main() -> None:
         deaths_page(ctx)
         ctx.write_deaths_txt()
 
-    port = free_port(int(ctx.settings["port"] or 0))
+    want = int(ctx.settings["port"] or 0)
+    port = free_port(want)
+    ctx.port_warning = ""
+    if want and port != want:
+        ctx.port_warning = (f"Port {want} is taken by another program, so the stream overlay is on port {port} "
+                            f"this time. Update the OBS Browser Source links, or close that program and restart.")
     api = FastAPI()
 
     # Stream overlay for an OBS Browser Source (plain page + JSON, no NiceGUI connection).
@@ -191,6 +234,18 @@ def main() -> None:
     def stream_data(layout: str = "card", recent: int | None = None):
         return JSONResponse(feed.data(layout, recent))
     api.add_api_route("/stream/data", stream_data, methods=["GET"])
+
+    def hello():
+        """Status for Circus Entertainment Stream Gear: who we are and which overlays we offer."""
+        from . import __version__
+        b = f"http://127.0.0.1:{port}"
+        return JSONResponse({
+            "app": "Aspirant's Record", "version": __version__, "game_running": ctx.game_running(),
+            "overlays": [
+                {"name": "Stream card", "url": f"{b}/stream", "width": 400, "height": 380},
+                {"name": "Stream strip", "url": f"{b}/stream?layout=strip", "width": 880, "height": 120},
+            ]}, headers={"Cache-Control": "no-store"})
+    api.add_api_route("/hello", hello, methods=["GET"])
 
     ui.run_with(api, title="Aspirant's Record", favicon=ASSETS / "icon.png", dark=True, show_welcome_message=False, reconnect_timeout=10)
     from .guard import LocalOnly
@@ -208,7 +263,16 @@ def main() -> None:
         ctx.windows.webview = None
         threading.Event().wait()
     else:
-        ctx.windows.run_main_loop()
+        if ctx.settings["close_to_tray"] or hidden:
+            from .tray import Tray
+            tray = Tray(ctx)
+            if tray.start():
+                ctx.windows.tray = tray
+                if ctx.port_warning:
+                    tray.notify(ctx.port_warning)
+        if ctx.port_warning or not ctx.windows.tray:
+            hidden = False                           # never hide a warning (or hide with no tray to come back)
+        ctx.windows.run_main_loop(hidden=hidden)
     if ctx.watcher:
         ctx.watcher.stop()
     ctx.store.commit()

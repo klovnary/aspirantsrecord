@@ -1,0 +1,17 @@
+# PyInstaller version resource: makes Windows (Task Manager, the taskbar, file properties)
+# show the name as "Aspirant's Record".
+VSVersionInfo(
+  ffi=FixedFileInfo(filevers=(0, 1, 28, 0), prodvers=(0, 1, 28, 0), mask=0x3f, flags=0x0, OS=0x40004,
+                    fileType=0x1, subtype=0x0, date=(0, 0)),
+  kids=[
+    StringFileInfo([StringTable('040904B0', [
+      StringStruct('CompanyName', 'klovnary'),
+      StringStruct('FileDescription', "Aspirant's Record"),
+      StringStruct('FileVersion', '0.1.28'),
+      StringStruct('InternalName', "Aspirant's Record"),
+      StringStruct('OriginalFilename', 'AspirantsRecord.exe'),
+      StringStruct('ProductName', "Aspirant's Record"),
+      StringStruct('ProductVersion', '0.1.28')])]),
+    VarFileInfo([VarStruct('Translation', [1033, 1200])])
+  ]
+)

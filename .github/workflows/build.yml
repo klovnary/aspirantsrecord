@@ -49,6 +49,10 @@ jobs:
             $global:LASTEXITCODE = 0
             $publish = if ("${{ github.event_name }}" -eq "release" -or ("${{ github.ref }}" -eq "refs/heads/main" -and -not $exists)) { "true" } else { "false" }
           }
+          # Stamp the version into the exe's Windows details (shown as "Aspirant's Record").
+          $n = ($v -split "\." | ForEach-Object { [int]($_ -replace "\D", "") }) + @(0, 0, 0)
+          $vi = (Get-Content version_info.txt -Raw) -replace "0\.1\.28", $v -replace "\(0, 1, 28, 0\)", "($($n[0]), $($n[1]), $($n[2]), 0)"
+          Set-Content version_info.txt $vi
           "version=$v" >> $env:GITHUB_OUTPUT
           "publish=$publish" >> $env:GITHUB_OUTPUT
           Write-Host "Version $v, publish: $publish"
@@ -57,7 +61,7 @@ jobs:
         shell: pwsh
         run: |
           $ng = python -c "import nicegui,os;print(os.path.dirname(nicegui.__file__))"
-          python -m PyInstaller --noconfirm --name AspirantsRecord --onefile --windowed --icon aspirant/assets/icon.ico --exclude-module pkg_resources --add-data "${ng};nicegui" --add-data "aspirant/assets;aspirant/assets" app.py
+          python -m PyInstaller --noconfirm --name AspirantsRecord --onefile --windowed --icon aspirant/assets/icon.ico --version-file version_info.txt --hidden-import pystray._win32 --exclude-module pkg_resources --add-data "${ng};nicegui" --add-data "aspirant/assets;aspirant/assets" app.py
 
       - name: Upload exe
         uses: actions/upload-artifact@v4

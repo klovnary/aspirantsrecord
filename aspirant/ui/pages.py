@@ -356,6 +356,12 @@ def launcher_page(ctx) -> None:
     ui.on("menu", menu)
     ui.on("tick", tick)
     ui.on("deaths", deaths)
+    def tray():
+        ctx.settings["close_to_tray"] = not ctx.settings["close_to_tray"]
+        ctx.settings.save()
+        draw()
+
+    ui.on("tray", tray)
     ui.on("settings", lambda: ctx.open_data_folder())
     ui.on("update", lambda: ctx.updater and ctx.updater.install())
     draw()
@@ -397,7 +403,9 @@ def render_launcher(ctx, state) -> str:
                 '<span class="d">Its own window, beside the tracker</span></span><span class="go">Open ›</span></a>'
                 + _copy_item("Stream overlay", "Card · drag onto OBS, or click to copy", f"{ctx.base}/stream", 400, 380, "Aspirant's Record – card")
                 + _copy_item("Stream strip", "Wide bar · drag onto OBS, or click to copy", f"{ctx.base}/stream?layout=strip", 880, 120, "Aspirant's Record – strip")
-                + later("Loot Filter", "Your active filter at a glance")
+                + f'<a class="mi" onclick="emitEvent(\'tray\')"><span><span class="n">Close to the tray</span>'
+                f'<span class="d">Closing keeps it running for OBS · after a restart</span></span>'
+                f'<span class="go">{"On ✓" if ctx.settings["close_to_tray"] else "Off"}</span></a>'
                 + later("Watchlist", "Track items you are hunting for")
                 + later("Crafting", "Plan and log your crafts") + '</div>')
     box = "✓" if ctx.settings["auto_open"] else ""
@@ -415,4 +423,8 @@ def render_launcher(ctx, state) -> str:
             f'<a class="lbtn{" on" if state["menu"] else ""}" onclick="emitEvent(\'menu\')">Tools <span style="font-size:9px;color:#8a7350">▾</span></a>'
             '<a class="lbtn" onclick="emitEvent(\'settings\')" title="Opens the folder with settings.json. A Settings screen comes later.">Settings</a>'
             '</div>')
-    return f'<div class="lnfit"><div class="ln">{art}<div class="frame"></div>{head}{picks}{menu}{foot}</div></div>'
+    warn = ""
+    if getattr(ctx, "port_warning", ""):
+        warn = (f'<div style="position:absolute;left:16px;right:16px;top:12px;z-index:5;padding:8px 12px;border:1px solid #e07a64;'
+                f'border-radius:5px;background:rgba(40,14,10,.94);color:#ffd2c8;font:12px DejaVu Sans,sans-serif">{esc(ctx.port_warning)}</div>')
+    return f'<div class="lnfit"><div class="ln">{art}<div class="frame"></div>{head}{picks}{warn}{menu}{foot}</div></div>'

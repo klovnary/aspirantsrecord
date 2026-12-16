@@ -27,6 +27,7 @@ class Windows:
         self.deaths = None
         self.launcher = None
         self.main = None
+        self.tray = None            # set by main() when "Close to the tray" is on
         try:
             import webview  # noqa: F401
             self.webview = webview
@@ -59,24 +60,50 @@ class Windows:
         w.events.moved += remember_pos
         return w
 
+    def all(self) -> list:
+        return [w for w in (self.tracker, self.deaths, self.main, self.launcher) if w]
+
+    def _no_taskbar(self, w) -> None:
+        """Small always-on-top windows get no taskbar button (Windows only); the tray reaches them."""
+        import sys
+        if sys.platform != "win32":
+            return
+
+        def apply():
+            try:
+                from System import Action
+                form = w.native
+                form.BeginInvoke(Action(lambda: setattr(form, "ShowInTaskbar", False)))
+            except Exception as exc:
+                print(f"Couldn't hide the taskbar button ({exc}).")
+        w.events.shown += apply
+
+    def _visible(self) -> bool:
+        return any(w for w in (self.tracker, self.deaths, self.main)) or getattr(self, "_launcher_shown", False)
+
     def open_windows(self) -> list[str]:
         """Which main windows are open, so an update can reopen the same ones."""
-        return [n for n, w in (("tracker", self.tracker), ("launcher", self.launcher), ("main", self.main)) if w] or ["tracker"]
+        launcher = self.launcher if getattr(self, "_launcher_shown", True) else None
+        return [n for n, w in (("tracker", self.tracker), ("launcher", launcher), ("main", self.main)) if w] or ["tracker"]
 
-    def run_main_loop(self) -> None:
+    def run_main_loop(self, hidden: bool = False) -> None:
         """Opens the launcher (or the tracker, with "Auto-open my pick", or whatever was open before an
         update). Blocks until every window is closed."""
         resume = self.ctx.settings.data.pop("resume", None)
         if resume is not None:
             self.ctx.settings.save()
         want = resume or (["tracker"] if self.ctx.settings["auto_open"] else ["launcher"])
+        if hidden:
+            want = []
         direct = "tracker" in want
         if self.webview:
             try:
                 if "tracker" in want:
                     self._open_tracker_window()
-                if "launcher" in want:
-                    self._open_launcher_window()
+                # With the tray, the launcher always exists (hidden if not wanted): it keeps
+                # webview.start() running when every other window is closed.
+                if "launcher" in want or self.tray:
+                    self._open_launcher_window(hidden="launcher" not in want)
                 if "main" in want:
                     self._open_main_window()
                 self.webview.start(private_mode=False, icon=str(ICON))
@@ -87,24 +114,42 @@ class Windows:
         self._browser("/tracker" if direct else "/launcher", self.ctx.settings["tracker"])
         threading.Event().wait()       # keep the server alive; Ctrl+C to quit
 
-    def _open_launcher_window(self) -> None:
+    def _open_launcher_window(self, hidden: bool = False) -> None:
         self.launcher = self.webview.create_window(
             "Aspirant's Record", self.base + "/launcher", width=640, height=440, resizable=False,
-            background_color="#0c0a08", text_select=False)
+            background_color="#0c0a08", text_select=False, hidden=hidden)
+        self._launcher_shown = not hidden
         self.launcher.events.closed += lambda: setattr(self, "launcher", None)
+        if self.tray:
+            def closing():
+                if self.tray.quitting:
+                    return True
+                self.launcher.hide()            # X, Alt+F4 or the taskbar: off to the tray
+                self._launcher_shown = False
+                if not self._visible():
+                    self.tray.hinted()
+                return False
+            self.launcher.events.closing += closing
 
     def _open_tracker_window(self) -> None:
         self.tracker = self._make("tracker", "Campaign Tracker · Aspirant's Record", "/tracker", (300, 200))
         self.tracker.events.closed += self._tracker_closed
+        self._no_taskbar(self.tracker)
         if self.ctx.settings["deaths_mode"] == "window" and not self.deaths:
             threading.Timer(1.0, self.open_deaths).start()
 
     def _open_main_window(self) -> None:
         self.main = self._make("main", "Aspirant's Record", "/main", (720, 560))
-        self.main.events.closed += lambda: setattr(self, "main", None)
+        def closed():
+            self.main = None
+            if self.tray and not self._visible():
+                self.tray.hinted()
+        self.main.events.closed += closed
 
     def _tracker_closed(self) -> None:
         self.tracker = None
+        if self.tray and not self._visible():
+            self.tray.hinted()
         if self.deaths and not self.launcher:
             try:
                 self.deaths.destroy()
@@ -139,6 +184,7 @@ class Windows:
             ui_navigate("/launcher")
             return
         if self.launcher:
+            self._launcher_shown = True
             self._bring_up(self.launcher)
         else:
             self._open_launcher_window()
@@ -168,6 +214,7 @@ class Windows:
             if self.deaths:
                 return
             self.deaths = self._make("deaths", "Death Counter · Aspirant's Record", "/deaths", (260, 150))
+            self._no_taskbar(self.deaths)
 
             def closed():
                 self.deaths = None
