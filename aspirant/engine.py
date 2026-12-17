@@ -300,6 +300,15 @@ class Engine:
         if areas.is_campaign_start(area_id, area_level):
             if not self.run or self.run.status != "live":
                 self._start_run(ev.ts)
+            elif self.run.away:
+                # The run's character was left behind for someone else, and now a fresh character
+                # is in the first zone: that's a new run. The old one stays as it was.
+                old = self.run
+                old.status, old.end = "abandoned", old.visits[-1].arrived if old.visits else ev.ts
+                if old.visits and old.visits[-1].left is None:
+                    old.visits[-1].left = old.end
+                self._finish(old)
+                self._start_run(ev.ts)
             elif self._candidate is None and len(self.run.visits) > 3:
                 # Riverbank again mid-run: a new character, or the same one walking back.
                 # The next level-up decides (see _on_level).
@@ -331,6 +340,13 @@ class Engine:
                 self._claim_deaths(ev.name, ev.ts)
 
     def _level(self, ev: Event) -> None:
+        before = self.chars.get(ev.name)
+        reborn = bool(before and ev.level <= 3 and ev.level < before[1])
+        if reborn:
+            # Same name, lower level: the old character was deleted and a new one made with its name.
+            self.deaths[ev.name] = 0
+            if self.death_adjust.pop(ev.name, None) is not None and self.store:
+                self.store.put("death_adjust", self.death_adjust)
         self.chars[ev.name] = (ev.char_class, ev.level)
         prev = self.current_char
         if prev and prev != ev.name and prev not in self._confirmed and self._login:
@@ -352,7 +368,7 @@ class Engine:
         r = self.run
         if not r or r.status != "live":
             return
-        if r.character and ev.name != r.character and ev.level <= 3:
+        if r.character and (ev.name != r.character or ev.level < r.level) and ev.level <= 3:
             # A brand-new character is levelling. Its run began at the first Riverbank entry
             # after the old character last levelled (deaths respawn you there too, so the first one).
             since = self._last_level.get(r.character, r.start)

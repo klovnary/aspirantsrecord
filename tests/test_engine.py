@@ -199,3 +199,53 @@ def test_config_login_section_is_never_read(tmp_path):
     cfg = read_config(p)
     assert "LOGIN" not in cfg and "secret" not in str(cfg)
     assert cfg["UI"]["item_filter"] == "abc"
+
+
+def test_a_reused_name_is_a_new_character():
+    """ReservationStacking (Mercenary 24) was deleted and remade as a Shadow with the same name."""
+    from aspirant.parser import parse_line
+    from aspirant.engine import Engine
+    from aspirant.mainapp.data import _split_reused_names
+    from datetime import datetime
+    L = lambda d, t, rest: f"2026/12/{d} {t} 1 a [INFO Client 1] {rest}"
+    lines = [
+        L(15, "01:00:00", 'Generating level 1 area "G1_1" with seed 1'), L(15, "01:00:01", "[SCENE] Set Source [The Riverbank]"),
+        L(15, "01:05:00", ": ReservationStacking (Mercenary) is now level 2"),
+        L(15, "02:00:00", ": ReservationStacking (Mercenary) is now level 24"),
+        L(15, "02:05:00", ": ReservationStacking has been slain."),
+        L(17, "17:00:00", 'Generating level 1 area "G1_1" with seed 2'), L(17, "17:00:01", "[SCENE] Set Source [The Riverbank]"),
+        L(17, "17:08:00", ": ReservationStacking (Shadow) is now level 2"),
+    ]
+    e = Engine()
+    for ln in lines:
+        ev = parse_line(ln)
+        if ev:
+            e.feed(ev)
+    assert e.run.char_class == "Shadow" and e.run.start == datetime(2026, 12, 17, 17, 0, 1)
+    assert e.deaths.get("ReservationStacking", 0) == 0
+    lv = [("ReservationStacking", "Mercenary", 2, datetime(2026, 12, 15, 1, 5)),
+          ("ReservationStacking", "Mercenary", 24, datetime(2026, 12, 15, 2)),
+          ("ReservationStacking", "Shadow", 2, datetime(2026, 12, 17, 17, 8))]
+    _, levels, deaths, *_ = _split_reused_names([], lv, [("ReservationStacking", datetime(2026, 12, 15, 2, 5), "", "")], [], [])
+    assert [c for c, *_ in levels] == ["ReservationStacking (Mercenary)"] * 2 + ["ReservationStacking"]
+    assert deaths[0][0] == "ReservationStacking (Mercenary)"
+
+
+def test_a_fresh_character_after_a_left_behind_run_starts_a_new_run():
+    """A throwaway character's run was left (someone else levelled past 3), then a new character starts."""
+    from aspirant.parser import parse_line
+    from aspirant.engine import Engine
+    L = lambda d, t, rest: f"2026/12/{d} {t} 1 a [INFO Client 1] {rest}"
+    lines = [
+        L(15, "00:53:00", 'Generating level 1 area "G1_1" with seed 1'), L(15, "00:53:01", "[SCENE] Set Source [The Riverbank]"),
+        L(15, "00:55:00", ": Throwaway (Shadow) is now level 2"),
+        L(15, "01:30:00", ": Main (Mercenary) is now level 20"),
+        L(17, "17:04:00", 'Generating level 1 area "G1_1" with seed 2'), L(17, "17:04:01", "[SCENE] Set Source [The Riverbank]"),
+        L(17, "17:08:00", ": Fresh (Shadow) is now level 2"),
+    ]
+    e = Engine()
+    for ln in lines:
+        ev = parse_line(ln)
+        if ev:
+            e.feed(ev)
+    assert e.run.character == "Fresh" and e.run.status == "live" and not e.run.away

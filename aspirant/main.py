@@ -27,7 +27,7 @@ from .windows import Windows
 
 # Bump when an update changes how the log is read: the next start re-reads Client.txt from the
 # top (about 10 s) so earlier sessions get the new rules too.
-ENGINE_REV = 9
+ENGINE_REV = 11
 GAME_EXES = {"pathofexile.exe", "pathofexile_x64.exe", "pathofexilesteam.exe", "pathofexile_x64steam.exe"}
 ASSETS = Path(__file__).parent / "assets"
 ART_DIR = data_dir() / "art"          # your own key art goes here (GGG's art isn't shipped with the app)

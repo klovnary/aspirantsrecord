@@ -68,6 +68,50 @@ def parse_reward(character, ts, kind, text, area_id, area_name) -> dict:
     return r
 
 
+def _split_reused_names(stints, levels, deaths, maps, rewards):
+    """A name used again after deleting its character (level drops back to 1-3) is a new character.
+    Older ones get their class added ("ReservationStacking (Mercenary)"); the newest keeps the plain name."""
+    lives: dict[str, list] = {}                 # name -> [(start, class)] per character that used it
+    last: dict[str, int] = {}
+    for ch, cls, lv, ts in levels:
+        if ch not in lives or (lv <= 3 and lv < last.get(ch, 0)):
+            lives.setdefault(ch, []).append((ts, cls))
+        last[ch] = lv
+    reused = {n: v for n, v in lives.items() if len(v) > 1}
+    if not reused:
+        return stints, levels, deaths, maps, rewards, lambda name, ts: name
+
+    labels: dict[str, list] = {}
+    for n, v in reused.items():
+        seen: Counter = Counter()
+        out = []
+        for i, (start, cls) in enumerate(v):
+            seen[cls] += 1
+            label = n if i == len(v) - 1 else f"{n} ({cls}{' ' + str(seen[cls]) if seen[cls] > 1 else ''})"
+            out.append((start, label))
+        labels[n] = out
+
+    def who(name, ts):
+        v = labels.get(name)
+        if not v or ts is None:
+            return name
+        label = v[0][1]
+        for start, lab in v:
+            # zones just before the first level-up belong to the new character too
+            if ts >= start - timedelta(minutes=10):
+                label = lab
+        return label
+
+    stints = [(st, a, nm, k, who(ch, st), s) for st, a, nm, k, ch, s in stints]
+    levels = [(who(ch, ts), cls, lv, ts) for ch, cls, lv, ts in levels]
+    deaths = [(who(ch, ts), ts, a, n) for ch, ts, a, n in deaths]
+    for m in maps:
+        m["character"] = who(m["character"], m["start"])
+    for r in rewards:
+        r["character"] = who(r["character"], r["ts"])
+    return stints, levels, deaths, maps, rewards, who
+
+
 class Records:
     def __init__(self, ctx):
         self.ctx = ctx
@@ -101,12 +145,14 @@ class Records:
             m["tier"] = areas.map_tier(m["area_id"], m["level"])
         rewards = [parse_reward(ch, parse(ts), kind, text, aid or "", nm or "") for ch, ts, kind, text, aid, nm in
                    q("SELECT character, ts, kind, text, area_id, area_name FROM rewards ORDER BY ts")]
+        stints, levels, deaths, maps, rewards, runs_fix = _split_reused_names(stints, levels, deaths, maps, rewards)
         levels_by = {}
         for st in q("SELECT start, level FROM stints"):
             levels_by[st[0]] = st[1] or 0
         runs = self.ctx.store.runs()
         for r in runs:
             r["started"], r["finished"] = parse(r["started"]), parse(r["finished"])
+            r["character"] = runs_fix(r["character"], r["started"])
         return {"stints": stints, "levels": levels, "deaths": deaths, "maps": maps, "runs": runs, "rewards": rewards,
                 "trials": self._trials(stints, deaths, levels_by),
                 "chars": self._characters(stints, levels, deaths, maps, runs),
