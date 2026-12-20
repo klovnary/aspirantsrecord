@@ -30,7 +30,28 @@ def main_page(ctx) -> None:
     rec = ctx.records
     ui.add_head_html(CSS)
     ui.query("body").style("background:#0b0907")
-    root = ui.html("", sanitize=False).classes("w-full")
+    # Pages are pushed through arSet(): while a dropdown (league, character, compare) is open, the
+    # new page waits until it closes. Redrawing under an open dropdown closed it before you could pick.
+    ui.add_body_html("""<script>
+    window.arPending = null;
+    window.arSet = function (html) {
+      const a = document.activeElement;
+      if (a && a.tagName === 'SELECT') { window.arPending = html; return; }
+      const el = document.getElementById('ar-root');
+      if (el) { el.innerHTML = html; window.arPending = null; }
+    };
+    document.addEventListener('focusout', function (e) {
+      if (e.target.tagName === 'SELECT' && window.arPending !== null) setTimeout(function () {
+        if (window.arPending !== null) window.arSet(window.arPending); }, 0);
+    });
+    </script>""")
+    holder = ui.html('<div id="ar-root"></div>', sanitize=False).classes("w-full")
+
+    class _Root:
+        def set_content(self, html: str) -> None:
+            import json as _json
+            ui.run_javascript(f"arSet({_json.dumps(html)})")
+    root = _Root()
 
     leagues = rec.leagues()
     state = {"tab": ctx.settings.data.get("main_tab", "journey"), "league": leagues[0], "char": None, "run": None,
@@ -106,14 +127,14 @@ def main_page(ctx) -> None:
     on("link", lambda k: LINKS.get(k) and webbrowser.open(LINKS[k]))
     ui.on("tracker", lambda: ctx.windows.open_tracker())
     ui.on("update", lambda: ctx.updater and ctx.updater.install())
-    draw()
+    ui.timer(0.1, draw, once=True)          # first draw once the page (and arSet) is there
     ui.timer(2.0, lambda: draw(force=False))
 
 
 # ---------------------------------------------------------------- layout
 def _select(event: str, options: list[tuple[str, str]], value) -> str:
     opts = "".join(f'<option value="{esc(v)}"{" selected" if v == value else ""}>{esc(t)}</option>' for v, t in options)
-    return f'<select onchange="emitEvent(\'{event}\', this.value)">{opts}</select>'
+    return f'<select onchange="this.blur(); emitEvent(\'{event}\', this.value)">{opts}</select>'
 
 
 def render(ctx, rec: Records, state) -> str:

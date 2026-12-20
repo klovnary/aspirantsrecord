@@ -293,7 +293,7 @@ def campaign(ctx, rec, state, c) -> str:
                    f'{esc(r["character"])} · {hm(r["total"])} · {day(r["started"])}</option>'
                    for r in sorted(full, key=lambda r: r["total"]))
     picker = (f'<div class="sel-in"><span class="k">COMPARE WITH</span>'
-              f'<select onchange="emitEvent(\'compare\', this.value)">{opts or "<option>No other full runs yet</option>"}</select>'
+              f'<select onchange="this.blur(); emitEvent(\'compare\', this.value)">{opts or "<option>No other full runs yet</option>"}</select>'
               f'<span class="dim">Diffs are this run minus the one you pick. Green is faster.</span></div>')
 
     # campaign runs of this character
