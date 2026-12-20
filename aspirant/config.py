@@ -23,7 +23,8 @@ def data_dir() -> Path:
 DEFAULTS = {
     "client_txt": "",                 # empty = find it automatically
     "keep_on_top": False,
-    "close_to_tray": True,            # closing the launcher hides it to the tray (after a restart)
+    "close_to_tray": True,
+    "start_menu_shortcut": True,      # Start menu shortcut so Windows Search finds the exe            # closing the launcher hides it to the tray (after a restart)
     "tracker": {"width": 360, "height": 520, "x": None, "y": None},
     "deaths": {"width": 360, "height": 260, "x": None, "y": None, "open": False},
     "main": {"width": 1280, "height": 840, "x": None, "y": None},

@@ -254,6 +254,8 @@ def main() -> None:
     while not server.started:
         time.sleep(0.05)
 
+    from .shortcut import ensure
+    ensure(ctx.settings)
     base = f"http://127.0.0.1:{port}"
     ctx.base = base
     ctx.windows = Windows(ctx, base)

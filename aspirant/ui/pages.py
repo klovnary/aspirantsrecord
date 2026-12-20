@@ -362,6 +362,13 @@ def launcher_page(ctx) -> None:
         draw()
 
     ui.on("tray", tray)
+
+    def shortcut():
+        from ..shortcut import set_enabled
+        set_enabled(ctx.settings, not ctx.settings["start_menu_shortcut"])
+        draw()
+
+    ui.on("shortcut", shortcut)
     ui.on("settings", lambda: ctx.open_data_folder())
     ui.on("update", lambda: ctx.updater and ctx.updater.install())
     draw()
@@ -406,6 +413,9 @@ def render_launcher(ctx, state) -> str:
                 + f'<a class="mi" onclick="emitEvent(\'tray\')"><span><span class="n">Close to the tray</span>'
                 f'<span class="d">Closing keeps it running for OBS · after a restart</span></span>'
                 f'<span class="go">{"On ✓" if ctx.settings["close_to_tray"] else "Off"}</span></a>'
+                + f'<a class="mi" onclick="emitEvent(\'shortcut\')"><span><span class="n">Start menu shortcut</span>'
+                f'<span class="d">So Windows Search finds it</span></span>'
+                f'<span class="go">{"On ✓" if ctx.settings["start_menu_shortcut"] else "Off"}</span></a>'
                 + later("Watchlist", "Track items you are hunting for")
                 + later("Crafting", "Plan and log your crafts") + '</div>')
     box = "✓" if ctx.settings["auto_open"] else ""
