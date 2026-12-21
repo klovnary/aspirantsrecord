@@ -375,23 +375,6 @@ def launcher_page(ctx) -> None:
     ui.timer(1.0, draw)
 
 
-def _copy_item(name: str, desc: str, url: str, w: int, h: int, layer: str) -> str:
-    """Tools menu row for an overlay link. Drag it onto OBS and OBS makes the Browser Source
-    itself (OBS reads layer-name / layer-width / layer-height from the link and drops them).
-    Clicking copies the plain link instead."""
-    from urllib.parse import quote
-    sep = "&" if "?" in url else "?"
-    drop = f"{url}{sep}layer-name={quote(layer)}&layer-width={w}&layer-height={h}"
-    js = (f"navigator.clipboard.writeText('{url}').then(function(){{"
-          "var g=this.querySelector('.go');g.textContent='Copied';"
-          "setTimeout(function(){g.textContent='Drag';},1500);}.bind(this));return false;")
-    drag = ("event.dataTransfer.setData('text/uri-list',this.href);"
-            "event.dataTransfer.setData('text/plain',this.href);")
-    return (f'<a class="mi drag" href="{drop}" draggable="true" ondragstart="{drag}" onclick="{js}" '
-            f'title="Drag onto OBS to add it, or click to copy the link"><span><span class="n">{name}</span>'
-            f'<span class="d">{desc}</span></span><span class="go">Drag</span></a>')
-
-
 def render_launcher(ctx, state) -> str:
     art_url = ctx.launcher_art()
     art = (f'<img class="art" src="{art_url}" alt=""><div class="shade"></div>' if art_url else '<div class="noart"></div>')
@@ -408,8 +391,8 @@ def render_launcher(ctx, state) -> str:
         menu = ('<div class="menu"><div class="mt">TOOLS</div>'
                 '<a class="mi" onclick="emitEvent(\'deaths\')"><span><span class="n">Death Counter</span>'
                 '<span class="d">Its own window, beside the tracker</span></span><span class="go">Open ›</span></a>'
-                + _copy_item("Stream overlay", "Card · drag onto OBS, or click to copy", f"{ctx.base}/stream", 400, 380, "Aspirant's Record – card")
-                + _copy_item("Stream strip", "Wide bar · drag onto OBS, or click to copy", f"{ctx.base}/stream?layout=strip", 880, 120, "Aspirant's Record – strip")
+                + '<div class="mi" style="cursor:default"><span><span class="n">On stream</span>'
+                '<span class="d">Use Circus Entertainment Stream Gear’s map card</span></span></div>'
                 + f'<a class="mi" onclick="emitEvent(\'tray\')"><span><span class="n">Close to the tray</span>'
                 f'<span class="d">Closing keeps it running for OBS · after a restart</span></span>'
                 f'<span class="go">{"On ✓" if ctx.settings["close_to_tray"] else "Off"}</span></a>'

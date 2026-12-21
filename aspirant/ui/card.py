@@ -1,8 +1,8 @@
 """The card: timer, where you are and deaths, in one box.
 
-The Campaign Tracker shows it at the top of its window and the OBS overlay (/stream) shows the
-same card, so the two always match. Reading order is top-down: what you're doing, where, how
-long, then deaths. The overlay can add the last few maps or zones under the timer.
+The Campaign Tracker shows it at the top of its window, and /stream/data hands the same card to
+Circus Entertainment Stream Gear, which draws it on stream with CARD_CSS (keep the kc-* class names
+stable). Reading order is top-down: what you're doing, where, how long, then deaths.
 """
 from __future__ import annotations
 

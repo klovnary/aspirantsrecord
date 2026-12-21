@@ -228,23 +228,18 @@ def main() -> None:
 
     # Stream overlay for an OBS Browser Source (plain page + JSON, no NiceGUI connection).
     from fastapi.responses import HTMLResponse, JSONResponse
-    from .stream import STREAM_HTML, StreamFeed
+    from .stream import StreamFeed
     feed = StreamFeed(ctx)
-    api.add_api_route("/stream", lambda: HTMLResponse(STREAM_HTML, headers={"Cache-Control": "no-store"}), methods=["GET"])
     def stream_data(layout: str = "card", recent: int | None = None):
         return JSONResponse(feed.data(layout, recent))
     api.add_api_route("/stream/data", stream_data, methods=["GET"])
 
     def hello():
-        """Status for Circus Entertainment Stream Gear: who we are and which overlays we offer."""
+        """Status for Circus Entertainment Stream Gear: who we are and where the stream data is."""
         from . import __version__
-        b = f"http://127.0.0.1:{port}"
         return JSONResponse({
             "app": "Aspirant's Record", "version": __version__, "game_running": ctx.game_running(),
-            "overlays": [
-                {"name": "Stream card", "url": f"{b}/stream", "width": 400, "height": 380},
-                {"name": "Stream strip", "url": f"{b}/stream?layout=strip", "width": 880, "height": 120},
-            ]}, headers={"Cache-Control": "no-store"})
+            "data": "/stream/data"}, headers={"Cache-Control": "no-store"})
     api.add_api_route("/hello", hello, methods=["GET"])
 
     ui.run_with(api, title="Aspirant's Record", favicon=ASSETS / "icon.png", dark=True, show_welcome_message=False, reconnect_timeout=10)
@@ -261,7 +256,7 @@ def main() -> None:
     ctx.windows = Windows(ctx, base)
     if "--browser" in sys.argv:
         print(f"Launcher:         {base}/launcher\nCampaign Tracker: {base}/tracker\n"
-              f"Death Counter:    {base}/deaths\nStream overlay:   {base}/stream  (or ?layout=strip)\nCtrl+C to quit.")
+              f"Death Counter:    {base}/deaths\nStream data:      {base}/stream/data\nCtrl+C to quit.")
         ctx.windows.webview = None
         threading.Event().wait()
     else:

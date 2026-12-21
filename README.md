@@ -61,16 +61,9 @@ In `%APPDATA%\Aspirant's Record\`:
 | `settings.json` | Window sizes and positions, keep-on-top, captions, log location |
 | `deaths.txt` | The current death count. In OBS: add a Text source, tick "Read from file", pick this file |
 
-### Stream overlay (OBS)
+### On stream
 
-Open the launcher's **Tools** menu and drag **Stream overlay** or **Stream strip** onto the OBS preview: OBS adds it as a Browser Source at the right size. Or click it to copy the link and add a **Browser Source** yourself:
-
-- `http://127.0.0.1:47300/stream`: the tracker's card (timer, zone or map, last 3 maps or zones, deaths); about 400×380
-- `http://127.0.0.1:47300/stream?layout=strip`: a wide bar for a screen edge, with the last 2 maps or zones (about 880×120)
-- add `&recent=0` to `&recent=5` to change how many recent maps or zones show (default from `stream_recent`, 3)
-- add `&bg=none` to drop the dark backing plate, or `&bg=solid` for an opaque one
-
-It's transparent, stays sharp at any size, shows a short pop-up for a new map or a level-up, and fades out if the app is closed. The port is fixed (`port` in settings.json) so the link keeps working.
+On stream: use Circus Entertainment Stream Gear's map card. Aspirant's Record tracks and provides the data: Stream Gear reads `http://127.0.0.1:47300/stream/data` (the card's html, deaths, pop-ups, current character). `GET /hello` tells it the app, version and whether the game is running. Both answer only on this PC.
 
 ### Launcher art
 
@@ -83,8 +76,8 @@ The app doesn't ship any game art. To get key art behind the launcher, save an i
 - `keep_on_top`: also toggled with the pin button in the tracker.
 - `captions`: the silly lines shown on each death. Edit freely.
 - `deaths_txt`: write `deaths.txt` for OBS (true/false).
-- `stream_recent`: recent maps or zones on the stream card (0–5, default 3).
-- `port`: the local port for the app and the stream links (default 47300).
+- `stream_recent`: recent maps or zones on Stream Gear's map card (0–5, default 3).
+- `port`: the local port for the app and Stream Gear's data link (default 47300).
 - `check_updates`: look for new versions here (true/false).
 - `show_chat_strip`: shows the "!deaths" strip in the Death Counter. The Twitch reply itself is a later, optional step and isn't built yet.
 
